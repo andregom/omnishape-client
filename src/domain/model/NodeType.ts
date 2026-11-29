@@ -1,0 +1,8 @@
+export enum NodeType {
+  TASK = 'TASK',
+  COMPLETED = 'COMPLETED',
+  EVENT = 'EVENT',
+  KNOWLEDGE = 'KNOWLEDGE',
+  NOTE = 'NOTE',
+  DOCUMENT = 'DOCUMENT',
+}

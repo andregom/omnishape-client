@@ -1,0 +1,6 @@
+# Quem der pull: rode `rustup` uma vez — ele instala automaticamente
+# esta toolchain ao invocar cargo dentro de apps/client-tauri/.
+# Requisito Windows: MSVC Build Tools (Visual Studio C++ workload).
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

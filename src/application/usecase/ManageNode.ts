@@ -1,0 +1,63 @@
+import { createNode, GraphNode, NewGraphNode } from '../../domain/model/GraphNode';
+import { IGraphRepository } from '../../domain/port/IGraphRepository';
+import { IOutboxStore } from '../../domain/port/IOutboxStore';
+import { HlcClock } from '../../domain/service/HlcClock';
+import { toNodePayload } from '../mapper/syncMapper';
+
+/**
+ * Use case: create/update a node locally (Local-First — <16ms local commit)
+ * and enqueue the mutation in the outbox for the next push.
+ */
+export class ManageNode {
+  constructor(
+    private readonly repository: IGraphRepository,
+    private readonly outbox: IOutboxStore,
+    private readonly clock: HlcClock,
+  ) {}
+
+  async create(init: Omit<NewGraphNode, 'hlcTimestamp'>): Promise<GraphNode> {
+    const node = createNode({ ...init, hlcTimestamp: this.clock.tick() });
+    await this.repository.upsertNode(node);
+    await this.outbox.append(
+      node.workspaceId,
+      'NODE',
+      toNodePayload(node),
+      node.hlcTimestamp,
+    );
+    return node;
+  }
+
+  async updateTitle(node: GraphNode, title: string): Promise<GraphNode> {
+    const updated: GraphNode = {
+      ...node,
+      title,
+      version: node.version + 1,
+      hlcTimestamp: this.clock.tick(),
+    };
+    await this.repository.upsertNode(updated);
+    await this.outbox.append(
+      updated.workspaceId,
+      'NODE',
+      toNodePayload(updated),
+      updated.hlcTimestamp,
+    );
+    return updated;
+  }
+
+  async softDelete(node: GraphNode): Promise<GraphNode> {
+    const updated: GraphNode = {
+      ...node,
+      deleted: true,
+      version: node.version + 1,
+      hlcTimestamp: this.clock.tick(),
+    };
+    await this.repository.upsertNode(updated);
+    await this.outbox.append(
+      updated.workspaceId,
+      'NODE',
+      toNodePayload(updated),
+      updated.hlcTimestamp,
+    );
+    return updated;
+  }
+}
