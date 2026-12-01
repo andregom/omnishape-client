@@ -1,6 +1,7 @@
 import { ILayoutStrategy, LayoutKind } from '../port/ILayoutStrategy';
 import { CalendarGridStrategy } from './CalendarGridStrategy';
 import { Cloud3DStrategy } from './Cloud3DStrategy';
+import { DrawerPerspectiveStrategy } from './DrawerPerspectiveStrategy';
 import { GanttTimelineStrategy } from './GanttTimelineStrategy';
 import { KanbanBoardStrategy } from './KanbanBoardStrategy';
 import { List2DStrategy } from './List2DStrategy';
@@ -13,6 +14,7 @@ export function createLayoutStrategies(): Map<LayoutKind, ILayoutStrategy> {
     new CalendarGridStrategy(),
     new KanbanBoardStrategy(),
     new GanttTimelineStrategy(),
+    new DrawerPerspectiveStrategy(),
   ];
   return new Map(strategies.map((s) => [s.kind, s]));
 }

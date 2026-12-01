@@ -20,8 +20,8 @@ const NODES = [
 const strategies = createLayoutStrategies();
 
 describe('layout strategies', () => {
-  it('registers all five layout kinds', () => {
-    expect(strategies.size).toBe(5);
+  it('registers all six layout kinds', () => {
+    expect(strategies.size).toBe(6);
     for (const kind of Object.values(LayoutKind)) {
       expect(strategies.has(kind)).toBe(true);
     }
@@ -57,5 +57,24 @@ describe('layout strategies', () => {
     // NODES[1] has the oldest hlc → smallest x; NODES[3] newest → largest x
     expect(targets.get(NODES[1].id)!.x).toBe(Math.min(...xs));
     expect(targets.get(NODES[3].id)!.x).toBe(Math.max(...xs));
+  });
+
+  it('drawer places highest priority at the front (z closest to camera)', () => {
+    const urgent = createNode({
+      workspaceId: WORKSPACE,
+      ownerId: 'u1',
+      type: NodeType.TASK,
+      title: 'urgent',
+      hlcTimestamp: '0000000005000-0000-e',
+      metadata: { priority: 5 },
+    });
+    const nodes = [...NODES, urgent];
+    const targets = strategies.get(LayoutKind.DRAWER_PERSPECTIVE)!.computeTargets(nodes);
+
+    const urgentZ = targets.get(urgent.id)!.z;
+    for (const n of nodes) {
+      expect(targets.get(n.id)!.z).toBeLessThanOrEqual(urgentZ);
+    }
+    expect(urgentZ).toBe(0);
   });
 });

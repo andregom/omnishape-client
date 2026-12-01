@@ -7,6 +7,7 @@ const LABELS: Record<LayoutKind, string> = {
   [LayoutKind.CALENDAR_GRID]: 'Calendar',
   [LayoutKind.KANBAN_BOARD]: 'Kanban',
   [LayoutKind.GANTT_TIMELINE]: 'Gantt',
+  [LayoutKind.DRAWER_PERSPECTIVE]: 'Drawer',
 };
 
 export function LayoutSwitcher() {
@@ -14,12 +15,12 @@ export function LayoutSwitcher() {
   const morphTo = useGraphStore((s) => s.morphTo);
 
   return (
-    <div className="flex gap-1">
+    <div className="flex min-w-0 flex-wrap justify-center gap-1">
       {Object.values(LayoutKind).map((kind) => (
         <button
           key={kind}
           onClick={() => morphTo(kind)}
-          className={`rounded px-3 py-1 text-xs font-medium transition-colors ${
+          className={`shrink-0 rounded px-2 py-1 text-xs font-medium transition-colors sm:px-3 ${
             layout === kind
               ? 'bg-indigo-500 text-white'
               : 'bg-slate-700/60 text-slate-300 hover:bg-slate-600'
