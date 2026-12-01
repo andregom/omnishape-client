@@ -1,8 +1,11 @@
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Billboard, Grid, MapControls, OrbitControls, Text } from '@react-three/drei';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
+import { LayoutKind } from '../../domain/port/ILayoutStrategy';
+import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { useGraphStore } from '../store/graphStore';
 
 // Module-scoped scratch objects reused every frame — Iris Xe 60 FPS invariant:
@@ -10,9 +13,13 @@ import { useGraphStore } from '../store/graphStore';
 const _position = new THREE.Vector3();
 const _target = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
-const _quat = new THREE.Quaternion();
-const _scale = new THREE.Vector3(1, 1, 1);
-const _color = new THREE.Color();
+const _camQuat = new THREE.Quaternion();
+const _iconScale = new THREE.Vector3(1.15, 1.15, 1.15);
+
+/** Priority-scaled size: priority 1 → ~0.94, priority 5 → 1.5. */
+function priorityScale(node: GraphNode): number {
+  return 0.8 + priorityOf(node) * 0.14;
+}
 
 const TYPE_COLORS: Record<string, string> = {
   TASK: '#4f8ef7',
@@ -23,11 +30,130 @@ const TYPE_COLORS: Record<string, string> = {
   DOCUMENT: '#6fd7f7',
 };
 
+function strokePath(ctx: CanvasRenderingContext2D, type: string) {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  switch (type) {
+    case 'TASK':
+      ctx.rect(36, 36, 56, 56);
+      ctx.moveTo(48, 64);
+      ctx.lineTo(59, 76);
+      ctx.lineTo(82, 50);
+      break;
+    case 'COMPLETED':
+      ctx.arc(64, 64, 29, 0, Math.PI * 2);
+      ctx.moveTo(50, 64);
+      ctx.lineTo(60, 74);
+      ctx.lineTo(80, 52);
+      break;
+    case 'EVENT':
+      ctx.rect(36, 42, 56, 50);
+      ctx.moveTo(36, 56);
+      ctx.lineTo(92, 56);
+      ctx.moveTo(50, 34);
+      ctx.lineTo(50, 46);
+      ctx.moveTo(78, 34);
+      ctx.lineTo(78, 46);
+      ctx.moveTo(48, 68);
+      ctx.lineTo(56, 68);
+      ctx.moveTo(62, 68);
+      ctx.lineTo(70, 68);
+      ctx.moveTo(48, 78);
+      ctx.lineTo(56, 78);
+      break;
+    case 'KNOWLEDGE':
+      ctx.moveTo(64, 48);
+      ctx.bezierCurveTo(55, 40, 44, 39, 34, 43);
+      ctx.lineTo(34, 86);
+      ctx.bezierCurveTo(44, 82, 55, 83, 64, 90);
+      ctx.bezierCurveTo(73, 83, 84, 82, 94, 86);
+      ctx.lineTo(94, 43);
+      ctx.bezierCurveTo(84, 39, 73, 40, 64, 48);
+      ctx.closePath();
+      ctx.moveTo(64, 48);
+      ctx.lineTo(64, 90);
+      break;
+    case 'DOCUMENT':
+      ctx.rect(42, 32, 44, 64);
+      ctx.moveTo(52, 48);
+      ctx.lineTo(76, 48);
+      ctx.moveTo(52, 60);
+      ctx.lineTo(76, 60);
+      ctx.moveTo(52, 72);
+      ctx.lineTo(68, 72);
+      break;
+    case 'NOTE':
+    default:
+      ctx.rect(36, 34, 56, 60);
+      ctx.moveTo(48, 52);
+      ctx.lineTo(80, 52);
+      ctx.moveTo(48, 64);
+      ctx.lineTo(80, 64);
+      ctx.moveTo(48, 76);
+      ctx.lineTo(70, 76);
+      break;
+  }
+  ctx.stroke();
+}
+
+const textureCache = new Map<string, THREE.CanvasTexture>();
+
+function getIconTexture(type: string): THREE.CanvasTexture {
+  const cached = textureCache.get(type);
+  if (cached) return cached;
+
+  const color = TYPE_COLORS[type] ?? '#9aa8bf';
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  // chip backdrop so icons read over the dark scene
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.beginPath();
+  ctx.roundRect(4, 4, 120, 120, 28);
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(4, 4, 120, 120, 28);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.strokeStyle = color;
+  strokePath(ctx, type);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  textureCache.set(type, tex);
+  return tex;
+}
+
 function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }) {
   const targets = useGraphStore((s) => s.targets);
-  const meshRef = useRef<THREE.InstancedMesh>(null!);
   const linesRef = useRef<THREE.LineSegments>(null!);
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
+  const labelRefs = useRef<(THREE.Group | null)[]>([]);
+  const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
+
+  const byType = useMemo(() => {
+    const map = new Map<string, number[]>();
+    nodes.forEach((n, i) => {
+      const arr = map.get(n.type) ?? [];
+      arr.push(i);
+      map.set(n.type, arr);
+    });
+    return map;
+  }, [nodes]);
+
+  const types = useMemo(() => [...byType.keys()], [byType]);
+
+  const scales = useMemo(() => nodes.map((n) => priorityScale(n)), [nodes]);
+
+  const priorities = useMemo(() => nodes.map((n) => priorityOf(n)), [nodes]);
 
   const edgeIndex = useMemo(() => {
     const index = new Map(nodes.map((n, i) => [n.id, i]));
@@ -42,8 +168,6 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   );
 
   useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
     if (positionsRef.current.length !== nodes.length * 3) {
       const arr = new Float32Array(nodes.length * 3);
       nodes.forEach((n, i) => {
@@ -54,17 +178,11 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       });
       positionsRef.current = arr;
     }
-    nodes.forEach((n, i) => {
-      _color.set(TYPE_COLORS[n.type] ?? '#888888');
-      mesh.setColorAt(i, _color);
-    });
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [nodes, targets]);
 
-  useFrame((_, delta) => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
+  useFrame((state, delta) => {
     const pos = positionsRef.current;
+    if (pos.length === 0) return;
     const k = 1 - Math.exp(-5 * delta);
 
     for (let i = 0; i < nodes.length; i++) {
@@ -76,10 +194,22 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       pos[i * 3] = _position.x;
       pos[i * 3 + 1] = _position.y;
       pos[i * 3 + 2] = _position.z;
-      _matrix.compose(_position, _quat, _scale);
-      mesh.setMatrixAt(i, _matrix);
     }
-    mesh.instanceMatrix.needsUpdate = true;
+
+    _camQuat.copy(state.camera.quaternion);
+    for (const [type, indices] of byType) {
+      const mesh = typeMeshRefs.current.get(type);
+      if (!mesh) continue;
+      for (let inst = 0; inst < indices.length; inst++) {
+        const ni = indices[inst];
+        _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
+        const s = scales[ni] ?? 1.15;
+        _iconScale.set(s, s, 1);
+        _matrix.compose(_position, _camQuat, _iconScale);
+        mesh.setMatrixAt(inst, _matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
 
     const lines = linesRef.current;
     if (lines) {
@@ -95,37 +225,137 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       }
       lines.geometry.attributes.position.needsUpdate = true;
     }
+
+    for (let i = 0; i < nodes.length; i++) {
+      const group = labelRefs.current[i];
+      if (!group) continue;
+      group.position.set(pos[i * 3], pos[i * 3 + 1] + 0.78, pos[i * 3 + 2]);
+    }
   });
 
   return (
     <>
-      <instancedMesh
-        key={nodes.length}
-        args={[undefined, undefined, Math.max(nodes.length, 1)]}
-        ref={meshRef}
-        frustumCulled={false}
-      >
-        <sphereGeometry args={[0.35, 24, 24]} />
-        <meshStandardMaterial roughness={0.4} />
-      </instancedMesh>
+      {types.map((type) => (
+        <instancedMesh
+          key={`${type}:${byType.get(type)!.length}`}
+          args={[undefined, undefined, Math.max(byType.get(type)!.length, 1)]}
+          ref={(el) => {
+            if (el) typeMeshRefs.current.set(type, el);
+            else typeMeshRefs.current.delete(type);
+          }}
+          frustumCulled={false}
+        >
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial
+            map={getIconTexture(type)}
+            transparent
+            alphaTest={0.05}
+            depthWrite={false}
+          />
+        </instancedMesh>
+      ))}
       <lineSegments ref={linesRef} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[edgePositions, 3]} />
         </bufferGeometry>
         <lineBasicMaterial color="#5a6b85" transparent opacity={0.6} />
       </lineSegments>
+      {nodes.map((n, i) => (
+        <group
+          key={n.id}
+          ref={(el) => {
+            labelRefs.current[i] = el;
+          }}
+        >
+          <Billboard>
+            <Text
+              fontSize={0.24}
+              color={(priorities[i] ?? 1) >= 4 ? '#fbbf24' : '#c7d2e5'}
+              outlineWidth={0.015}
+              outlineColor="#0b1020"
+              outlineOpacity={0.9}
+              anchorY="bottom"
+            >
+              {n.title}
+            </Text>
+          </Billboard>
+        </group>
+      ))}
     </>
   );
+}
+
+/** Frames the camera on the layout's bounding box whenever layout/targets change. */
+function CameraRig() {
+  const layout = useGraphStore((s) => s.layout);
+  const targets = useGraphStore((s) => s.targets);
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update(): void } | null;
+
+  useEffect(() => {
+    if (targets.size === 0) return;
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    let cx = 0, cy = 0, cz = 0;
+    targets.forEach((t) => {
+      cx += t.x; cy += t.y; cz += t.z;
+      minX = Math.min(minX, t.x); maxX = Math.max(maxX, t.x);
+      minY = Math.min(minY, t.y); maxY = Math.max(maxY, t.y);
+      minZ = Math.min(minZ, t.z); maxZ = Math.max(maxZ, t.z);
+    });
+    cx /= targets.size; cy /= targets.size; cz /= targets.size;
+    const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 2);
+    const persp = camera as THREE.PerspectiveCamera;
+    const fitDist = (span / 2 / Math.tan((persp.fov * Math.PI) / 360)) * 1.3 + 2.5;
+
+    if (layout === LayoutKind.CLOUD_3D) {
+      camera.position.set(cx, cy + fitDist * 0.35, cz + fitDist);
+    } else if (layout === LayoutKind.DRAWER_PERSPECTIVE) {
+      // stand in front of the drawer, slightly above, looking down the file line
+      camera.position.set(cx, cy + fitDist * 0.3, maxZ + fitDist * 0.85);
+    } else {
+      camera.position.set(cx, cy, cz + fitDist);
+    }
+    camera.lookAt(cx, cy, cz);
+    if (controls) {
+      controls.target.set(cx, cy, cz);
+      controls.update();
+    }
+  }, [layout, targets, camera, controls]);
+
+  return null;
 }
 
 export function GraphCanvas() {
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
+  const layout = useGraphStore((s) => s.layout);
+  const isOrbit = layout === LayoutKind.CLOUD_3D || layout === LayoutKind.DRAWER_PERSPECTIVE;
   return (
-    <Canvas camera={{ position: [0, 4, 14], fov: 55 }}>
+    <Canvas camera={{ position: [0, 4, 14], fov: 55 }} resize={{ debounce: 50 }}>
       <color attach="background" args={['#0b1020']} />
-      <ambientLight intensity={0.6} />
+      <fog attach="fog" args={['#0b1020', 16, 42]} />
+      <ambientLight intensity={0.55} />
       <directionalLight position={[6, 10, 6]} intensity={1.1} />
+      <pointLight position={[-8, -4, -6]} intensity={0.5} color="#4f8ef7" />
+      {layout === LayoutKind.CLOUD_3D && (
+        <Grid
+          position={[0, -4.5, 0]}
+          infiniteGrid
+          cellSize={1}
+          sectionSize={5}
+          cellColor="#16223a"
+          sectionColor="#233457"
+          fadeDistance={34}
+          fadeStrength={2}
+        />
+      )}
+      {isOrbit ? (
+        <OrbitControls makeDefault enableDamping dampingFactor={0.08} />
+      ) : (
+        <MapControls makeDefault enableDamping dampingFactor={0.08} screenSpacePanning />
+      )}
+      <CameraRig />
       <GraphScene nodes={nodes} edges={edges} />
     </Canvas>
   );
