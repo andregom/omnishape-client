@@ -12,13 +12,13 @@ export default function App() {
   }, [loadWorkspace]);
 
   return (
-    <div className="flex h-screen flex-col bg-slate-950 text-slate-100">
-      <header className="flex items-center justify-between border-b border-slate-800 px-4 py-2">
-        <h1 className="text-sm font-semibold tracking-wide">OmniShape</h1>
+    <div className="flex h-dvh flex-col bg-slate-950 text-slate-100">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-800 px-2 py-2 sm:px-4">
+        <h1 className="hidden text-sm font-semibold tracking-wide md:inline">OmniShape</h1>
         <LayoutSwitcher />
         <SyncPanel />
       </header>
-      <main className="flex-1">
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         <GraphCanvas />
       </main>
     </div>
