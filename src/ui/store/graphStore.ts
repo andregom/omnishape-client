@@ -53,12 +53,14 @@ export const useGraphStore = create<GraphState>((set, get) => ({
         NodeType.NOTE,
         NodeType.TASK,
       ];
-      for (const type of seedTypes) {
+      const seedPriorities = [5, 1, 4, 2, 3, 1, 2, 5];
+      for (const [i, type] of seedTypes.entries()) {
         await manageNode.create({
           workspaceId,
           ownerId: '00000000-0000-0000-0000-000000000001',
           type,
           title: `${type} demo`,
+          metadata: { priority: seedPriorities[i] },
         });
       }
       nodes = await graphRepository.listNodes(workspaceId);
