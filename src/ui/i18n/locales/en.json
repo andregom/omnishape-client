@@ -1,0 +1,16 @@
+{
+  "nav": {
+    "personalDevelopment": "Personal Development",
+    "professionalDashboard": "Professional Dashboard",
+    "readings": "Readings",
+    "health": "Health",
+    "exercises": "Exercises",
+    "homeAndChores": "Home and Chores",
+    "dayToDayLife": "Day to Day Life"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "pt-BR": "Português (Brasil)"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "nav": {
+    "personalDevelopment": "Desenvolvimento Pessoal",
+    "professionalDashboard": "Painel Profissional",
+    "readings": "Leituras",
+    "health": "Saúde",
+    "exercises": "Exercícios",
+    "homeAndChores": "Casa e Tarefas Domésticas",
+    "dayToDayLife": "Vida Cotidiana"
+  },
+  "language": {
+    "label": "Idioma",
+    "en": "English",
+    "pt-BR": "Português (Brasil)"
+  }
+}
