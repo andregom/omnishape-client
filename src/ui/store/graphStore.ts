@@ -23,10 +23,12 @@ interface GraphState {
   syncing: boolean;
   lastSequence: number;
   error: string | null;
+  selectedId: string | null;
   loadWorkspace(): Promise<void>;
   morphTo(kind: LayoutKind): void;
   addDemoNode(): Promise<void>;
   syncNow(): Promise<void>;
+  selectNode(id: string | null): void;
 }
 
 export const useGraphStore = create<GraphState>((set, get) => ({
@@ -38,6 +40,11 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   syncing: false,
   lastSequence: 0,
   error: null,
+  selectedId: null,
+
+  selectNode(id) {
+    set({ selectedId: id });
+  },
 
   async loadWorkspace() {
     const { workspaceId, layout } = get();

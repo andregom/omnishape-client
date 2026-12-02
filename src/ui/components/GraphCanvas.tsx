@@ -134,10 +134,13 @@ function getIconTexture(type: string): THREE.CanvasTexture {
 
 function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }) {
   const targets = useGraphStore((s) => s.targets);
+  const selectedId = useGraphStore((s) => s.selectedId);
+  const selectNode = useGraphStore((s) => s.selectNode);
   const linesRef = useRef<THREE.LineSegments>(null!);
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
   const labelRefs = useRef<(THREE.Group | null)[]>([]);
   const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
+  const hoveredRef = useRef(-1);
 
   const byType = useMemo(() => {
     const map = new Map<string, number[]>();
@@ -203,7 +206,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       for (let inst = 0; inst < indices.length; inst++) {
         const ni = indices[inst];
         _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
-        const s = scales[ni] ?? 1.15;
+        let s = scales[ni] ?? 1.15;
+        if (ni === hoveredRef.current) s *= 1.18;
+        if (nodes[ni].id === selectedId) s *= 1.12;
         _iconScale.set(s, s, 1);
         _matrix.compose(_position, _camQuat, _iconScale);
         mesh.setMatrixAt(inst, _matrix);
@@ -244,6 +249,23 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             else typeMeshRefs.current.delete(type);
           }}
           frustumCulled={false}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            const ni = byType.get(type)![e.instanceId ?? -1];
+            if (ni !== undefined) {
+              hoveredRef.current = ni;
+              document.body.style.cursor = 'pointer';
+            }
+          }}
+          onPointerOut={() => {
+            hoveredRef.current = -1;
+            document.body.style.cursor = '';
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            const ni = byType.get(type)![e.instanceId ?? -1];
+            if (ni !== undefined) selectNode(nodes[ni].id);
+          }}
         >
           <planeGeometry args={[1, 1]} />
           <meshBasicMaterial
@@ -270,7 +292,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           <Billboard>
             <Text
               fontSize={0.24}
-              color={(priorities[i] ?? 1) >= 4 ? '#fbbf24' : '#c7d2e5'}
+              color={
+                n.id === selectedId ? '#ffffff' : (priorities[i] ?? 1) >= 4 ? '#fbbf24' : '#c7d2e5'
+              }
               outlineWidth={0.015}
               outlineColor="#0b1020"
               outlineOpacity={0.9}
@@ -330,9 +354,14 @@ export function GraphCanvas() {
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
   const layout = useGraphStore((s) => s.layout);
+  const selectNode = useGraphStore((s) => s.selectNode);
   const isOrbit = layout === LayoutKind.CLOUD_3D || layout === LayoutKind.DRAWER_PERSPECTIVE;
   return (
-    <Canvas camera={{ position: [0, 4, 14], fov: 55 }} resize={{ debounce: 50 }}>
+    <Canvas
+      camera={{ position: [0, 4, 14], fov: 55 }}
+      resize={{ debounce: 50 }}
+      onPointerMissed={() => selectNode(null)}
+    >
       <color attach="background" args={['#0b1020']} />
       <fog attach="fog" args={['#0b1020', 16, 42]} />
       <ambientLight intensity={0.55} />
