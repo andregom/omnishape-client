@@ -341,8 +341,6 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni !== undefined) {
               hoveredRef.current = ni;
-              tiltRef.current.x = 0;
-              tiltRef.current.y = 0;
               cursorFlags.current.hover = true;
               applyCursor();
             }
@@ -391,7 +389,10 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             if (ni === undefined) return;
             const pos = positionsRef.current;
             _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
-            _delta.copy(e.point).sub(_position);
+            camera.getWorldDirection(_normal);
+            _plane.setFromNormalAndCoplanarPoint(_normal, _position);
+            if (!e.ray.intersectPlane(_plane, _hit)) return;
+            _delta.copy(_hit).sub(_position);
             _right.setFromMatrixColumn(camera.matrixWorld, 0);
             _up.setFromMatrixColumn(camera.matrixWorld, 1);
             const half = 0.55 * (scales[ni] ?? 1.15);
