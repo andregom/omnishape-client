@@ -290,11 +290,11 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         _position.set(pos[hi * 3], pos[hi * 3 + 1], pos[hi * 3 + 2]);
         _delta.copy(state.camera.position).sub(_position).normalize();
         light.position.set(
-          _position.x + _delta.x * 1.4,
-          _position.y + _delta.y * 1.4 + 0.4,
-          _position.z + _delta.z * 1.4,
+          _position.x + _delta.x * 2.6,
+          _position.y + _delta.y * 2.6 + 0.7,
+          _position.z + _delta.z * 2.6,
         );
-        targetI = 4 * (hoverAnim[hi] ?? 0);
+        targetI = 2.2 * (hoverAnim[hi] ?? 0);
       }
       light.intensity += (targetI - light.intensity) * kh;
     }
@@ -323,7 +323,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
 
   return (
     <>
-      <pointLight ref={hoverLightRef} intensity={0} distance={7} decay={2} />
+      <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
       {types.map((type) => (
         <instancedMesh
           key={`${type}:${byType.get(type)!.length}`}
@@ -417,8 +417,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             emissiveMap={getIconTexture(type)}
             emissive="#ffffff"
             emissiveIntensity={0.75}
-            roughness={0.28}
-            metalness={0.25}
+            roughness={0.42}
+            metalness={0.15}
             transparent
             alphaTest={0.05}
             depthWrite={false}
