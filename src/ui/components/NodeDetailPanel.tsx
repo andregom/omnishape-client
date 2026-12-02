@@ -20,10 +20,12 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
   const selectNode = useGraphStore((s) => s.selectNode);
 
   const node = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId]);
+  const metadataJson = useMemo(
+    () => (node ? JSON.stringify(node.metadata, null, 2) : ''),
+    [node],
+  );
 
   if (!node) return null;
-
-  const metadataJson = useMemo(() => JSON.stringify(node.metadata, null, 2), [node.metadata]);
 
   return (
     <aside
