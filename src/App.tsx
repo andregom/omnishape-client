@@ -20,10 +20,12 @@ export default function App() {
   return (
     <div className="flex h-dvh flex-col bg-slate-950 text-slate-100">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-800 px-2 py-2 sm:px-4">
-        <h1 className="hidden text-sm font-semibold tracking-wide md:inline">OmniShape</h1>
-        <ViewSwitcher view={view} onChange={setView} />
-        {view === 'graph' && <LayoutSwitcher />}
         <div className="flex items-center gap-3">
+          <h1 className="hidden text-sm font-semibold tracking-wide md:inline">OmniShape</h1>
+          <ViewSwitcher view={view} onChange={setView} />
+        </div>
+        {view === 'graph' && <LayoutSwitcher />}
+        <div className="ml-auto flex items-center gap-3">
           <SyncPanel />
           <LanguageSwitcher />
         </div>
