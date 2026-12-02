@@ -402,6 +402,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           onPointerUp={(e) => {
             if (!dragRef.current.active) return;
             e.stopPropagation();
+            if ((e.target as Element).hasPointerCapture?.(e.pointerId)) {
+              (e.target as Element).releasePointerCapture(e.pointerId);
+            }
             const ni = dragRef.current.index;
             dragRef.current = { index: -1, active: false };
             if (controls) controls.enabled = true;
