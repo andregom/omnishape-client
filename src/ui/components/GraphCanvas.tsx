@@ -156,9 +156,38 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
   const tiltRef = useRef({ x: 0, y: 0 });
   const dragRef = useRef({ index: -1, active: false });
+  const cursorFlags = useRef({ hover: false, nodeDrag: false, cameraDrag: false });
   const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as { enabled: boolean } | null;
+  const controls = useThree((s) => s.controls) as {
+    enabled: boolean;
+    addEventListener(type: string, fn: () => void): void;
+    removeEventListener(type: string, fn: () => void): void;
+  } | null;
   const releaseDraggedNode = useGraphStore((s) => s.releaseDraggedNode);
+
+  const applyCursor = () => {
+    const f = cursorFlags.current;
+    document.body.style.cursor =
+      f.nodeDrag || f.cameraDrag ? 'grabbing' : f.hover ? 'pointer' : '';
+  };
+
+  useEffect(() => {
+    if (!controls) return;
+    const onStart = () => {
+      cursorFlags.current.cameraDrag = true;
+      applyCursor();
+    };
+    const onEnd = () => {
+      cursorFlags.current.cameraDrag = false;
+      applyCursor();
+    };
+    controls.addEventListener('start', onStart);
+    controls.addEventListener('end', onEnd);
+    return () => {
+      controls.removeEventListener('start', onStart);
+      controls.removeEventListener('end', onEnd);
+    };
+  }, [controls]);
 
   const byType = useMemo(() => {
     const map = new Map<string, number[]>();
@@ -288,14 +317,16 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni !== undefined) {
               hoveredRef.current = ni;
-              if (!dragRef.current.active) document.body.style.cursor = 'grab';
+              cursorFlags.current.hover = true;
+              applyCursor();
             }
           }}
           onPointerOut={() => {
             hoveredRef.current = -1;
             tiltRef.current.x = 0;
             tiltRef.current.y = 0;
-            if (!dragRef.current.active) document.body.style.cursor = '';
+            cursorFlags.current.hover = false;
+            applyCursor();
           }}
           onClick={(e) => {
             e.stopPropagation();
@@ -318,7 +349,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
               _grabOffset.set(0, 0, 0);
             }
             if (controls) controls.enabled = false;
-            document.body.style.cursor = 'grabbing';
+            cursorFlags.current.nodeDrag = true;
+            applyCursor();
           }}
           onPointerMove={(e) => {
             if (dragRef.current.active) {
@@ -348,7 +380,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             const ni = dragRef.current.index;
             dragRef.current = { index: -1, active: false };
             if (controls) controls.enabled = true;
-            document.body.style.cursor = '';
+            cursorFlags.current.nodeDrag = false;
+            applyCursor();
             const pos = positionsRef.current;
             void releaseDraggedNode(nodes[ni].id, {
               x: pos[ni * 3],
