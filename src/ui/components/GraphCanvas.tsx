@@ -254,6 +254,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     _camQuat.copy(state.camera.quaternion);
     const hoverAnim = hoverAnimRef.current;
     const kh = 1 - Math.exp(-10 * delta);
+    const khIn = 1 - Math.exp(-12 * delta);
+    const khOut = 1 - Math.exp(-3 * delta);
     for (const [type, indices] of byType) {
       const mesh = typeMeshRefs.current.get(type);
       if (!mesh) continue;
@@ -262,7 +264,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
         let s = scales[ni] ?? 1.15;
         const hoverTarget = ni === hoveredRef.current ? 1 : 0;
-        hoverAnim[ni] += (hoverTarget - hoverAnim[ni]) * kh;
+        const khv = hoverTarget > hoverAnim[ni] ? khIn : khOut;
+        hoverAnim[ni] += (hoverTarget - hoverAnim[ni]) * khv;
         if (ni === hoveredRef.current) s *= 1.18;
         if (nodes[ni].id === selectedId) s *= 1.12;
         _iconScale.set(s, s, 1);
@@ -338,14 +341,14 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni !== undefined) {
               hoveredRef.current = ni;
+              tiltRef.current.x = 0;
+              tiltRef.current.y = 0;
               cursorFlags.current.hover = true;
               applyCursor();
             }
           }}
           onPointerOut={() => {
             hoveredRef.current = -1;
-            tiltRef.current.x = 0;
-            tiltRef.current.y = 0;
             cursorFlags.current.hover = false;
             applyCursor();
           }}
