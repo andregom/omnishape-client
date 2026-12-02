@@ -1,4 +1,5 @@
 import { createNode, GraphNode, NewGraphNode } from '../../domain/model/GraphNode';
+import { Vec3 } from '../../domain/model/Vec3';
 import { IGraphRepository } from '../../domain/port/IGraphRepository';
 import { IOutboxStore } from '../../domain/port/IOutboxStore';
 import { HlcClock } from '../../domain/service/HlcClock';
@@ -25,6 +26,25 @@ export class ManageNode {
       node.hlcTimestamp,
     );
     return node;
+  }
+
+  async updatePosition(node: GraphNode, pos: Vec3): Promise<GraphNode> {
+    const updated: GraphNode = {
+      ...node,
+      posX: pos.x,
+      posY: pos.y,
+      posZ: pos.z,
+      version: node.version + 1,
+      hlcTimestamp: this.clock.tick(),
+    };
+    await this.repository.upsertNode(updated);
+    await this.outbox.append(
+      updated.workspaceId,
+      'NODE',
+      toNodePayload(updated),
+      updated.hlcTimestamp,
+    );
+    return updated;
   }
 
   async updateTitle(node: GraphNode, title: string): Promise<GraphNode> {
