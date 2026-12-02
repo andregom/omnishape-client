@@ -25,13 +25,5 @@
     "updatedAt": "Updated at",
     "empty": "Select a node to see its details",
     "editHint": "Editing will be available in a future version"
-  },
-  "views": {
-    "graph": "Graph",
-    "calendar": "Calendar"
-  },
-  "calendar": {
-    "title": "Calendar",
-    "emptyState": "The calendar screen is being built following the specification in docs/specs/calendar-scheduling — planned vs. actual visualization with tolerances is coming soon."
   }
 }
