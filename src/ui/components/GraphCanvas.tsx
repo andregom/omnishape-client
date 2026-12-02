@@ -425,7 +425,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             metalness={0.15}
             transparent
             alphaTest={0.05}
-            depthWrite={false}
+            depthWrite
           />
         </instancedMesh>
       ))}
