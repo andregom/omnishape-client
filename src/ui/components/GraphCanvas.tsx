@@ -15,6 +15,10 @@ const _target = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const _camQuat = new THREE.Quaternion();
 const _iconScale = new THREE.Vector3(1.15, 1.15, 1.15);
+const _plane = new THREE.Plane();
+const _normal = new THREE.Vector3();
+const _hit = new THREE.Vector3();
+const _grabOffset = new THREE.Vector3();
 
 /** Priority-scaled size: priority 1 → ~0.94, priority 5 → 1.5. */
 function priorityScale(node: GraphNode): number {
@@ -141,6 +145,10 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const labelRefs = useRef<(THREE.Group | null)[]>([]);
   const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
   const hoveredRef = useRef(-1);
+  const dragRef = useRef({ index: -1, active: false });
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as { enabled: boolean } | null;
+  const releaseDraggedNode = useGraphStore((s) => s.releaseDraggedNode);
 
   const byType = useMemo(() => {
     const map = new Map<string, number[]>();
@@ -189,6 +197,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     const k = 1 - Math.exp(-5 * delta);
 
     for (let i = 0; i < nodes.length; i++) {
+      if (i === dragRef.current.index && dragRef.current.active) continue;
       const t = targets.get(nodes[i].id);
       if (!t) continue;
       _position.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
@@ -254,17 +263,59 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni !== undefined) {
               hoveredRef.current = ni;
-              document.body.style.cursor = 'pointer';
+              if (!dragRef.current.active) document.body.style.cursor = 'grab';
             }
           }}
           onPointerOut={() => {
             hoveredRef.current = -1;
-            document.body.style.cursor = '';
+            if (!dragRef.current.active) document.body.style.cursor = '';
           }}
           onClick={(e) => {
             e.stopPropagation();
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni !== undefined) selectNode(nodes[ni].id);
+          }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            const ni = byType.get(type)![e.instanceId ?? -1];
+            if (ni === undefined) return;
+            (e.target as Element).setPointerCapture(e.pointerId);
+            dragRef.current = { index: ni, active: true };
+            const pos = positionsRef.current;
+            camera.getWorldDirection(_normal);
+            _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
+            _plane.setFromNormalAndCoplanarPoint(_normal, _position);
+            if (e.ray.intersectPlane(_plane, _hit)) {
+              _grabOffset.copy(_position).sub(_hit);
+            } else {
+              _grabOffset.set(0, 0, 0);
+            }
+            if (controls) controls.enabled = false;
+            document.body.style.cursor = 'grabbing';
+          }}
+          onPointerMove={(e) => {
+            if (!dragRef.current.active) return;
+            e.stopPropagation();
+            if (!e.ray.intersectPlane(_plane, _hit)) return;
+            const ni = dragRef.current.index;
+            const pos = positionsRef.current;
+            pos[ni * 3] = _hit.x + _grabOffset.x;
+            pos[ni * 3 + 1] = _hit.y + _grabOffset.y;
+            pos[ni * 3 + 2] = _hit.z + _grabOffset.z;
+          }}
+          onPointerUp={(e) => {
+            if (!dragRef.current.active) return;
+            e.stopPropagation();
+            const ni = dragRef.current.index;
+            dragRef.current = { index: -1, active: false };
+            if (controls) controls.enabled = true;
+            document.body.style.cursor = '';
+            const pos = positionsRef.current;
+            void releaseDraggedNode(nodes[ni].id, {
+              x: pos[ni * 3],
+              y: pos[ni * 3 + 1],
+              z: pos[ni * 3 + 2],
+            });
           }}
         >
           <planeGeometry args={[1, 1]} />
@@ -309,14 +360,15 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   );
 }
 
-/** Frames the camera on the layout's bounding box whenever layout/targets change. */
+/** Frames the camera on the layout's bounding box when layout or node count changes. */
 function CameraRig() {
   const layout = useGraphStore((s) => s.layout);
-  const targets = useGraphStore((s) => s.targets);
+  const nodeCount = useGraphStore((s) => s.nodes.length);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update(): void } | null;
 
   useEffect(() => {
+    const targets = useGraphStore.getState().targets;
     if (targets.size === 0) return;
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -345,7 +397,7 @@ function CameraRig() {
       controls.target.set(cx, cy, cz);
       controls.update();
     }
-  }, [layout, targets, camera, controls]);
+  }, [layout, nodeCount, camera, controls]);
 
   return null;
 }

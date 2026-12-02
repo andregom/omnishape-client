@@ -24,11 +24,13 @@ interface GraphState {
   lastSequence: number;
   error: string | null;
   selectedId: string | null;
+  pinned: Map<string, Vec3>;
   loadWorkspace(): Promise<void>;
   morphTo(kind: LayoutKind): void;
   addDemoNode(): Promise<void>;
   syncNow(): Promise<void>;
   selectNode(id: string | null): void;
+  releaseDraggedNode(id: string, pos: Vec3): Promise<void>;
 }
 
 export const useGraphStore = create<GraphState>((set, get) => ({
@@ -41,9 +43,20 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   lastSequence: 0,
   error: null,
   selectedId: null,
+  pinned: new Map(),
 
   selectNode(id) {
     set({ selectedId: id });
+  },
+
+  async releaseDraggedNode(id, pos) {
+    const targets = new Map(get().targets);
+    targets.set(id, pos);
+    const pinned = new Map(get().pinned);
+    pinned.set(id, pos);
+    set({ targets, pinned });
+    const node = get().nodes.find((n) => n.id === id);
+    if (node) await manageNode.updatePosition(node, pos);
   },
 
   async loadWorkspace() {
@@ -83,7 +96,8 @@ export const useGraphStore = create<GraphState>((set, get) => ({
 
   morphTo(kind) {
     const { nodes } = get();
-    set({ layout: kind, targets: morphLayout.execute(kind, nodes) });
+    // layout é autoridade na estrutura: pins manuais são descartados ao morfar
+    set({ layout: kind, targets: morphLayout.execute(kind, nodes), pinned: new Map() });
   },
 
   async addDemoNode() {
