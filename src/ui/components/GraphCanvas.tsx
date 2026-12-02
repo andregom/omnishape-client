@@ -14,8 +14,14 @@ const _position = new THREE.Vector3();
 const _target = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const _camQuat = new THREE.Quaternion();
-const _rollQuat = new THREE.Quaternion();
-const _zAxis = new THREE.Vector3(0, 0, 1);
+const _tiltQuat = new THREE.Quaternion();
+const _qX = new THREE.Quaternion();
+const _qY = new THREE.Quaternion();
+const _xAxis = new THREE.Vector3(1, 0, 0);
+const _yAxis = new THREE.Vector3(0, 1, 0);
+const _right = new THREE.Vector3();
+const _up = new THREE.Vector3();
+const _delta = new THREE.Vector3();
 const _iconScale = new THREE.Vector3(1.15, 1.15, 1.15);
 const _plane = new THREE.Plane();
 const _normal = new THREE.Vector3();
@@ -148,6 +154,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
   const hoveredRef = useRef(-1);
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
+  const tiltRef = useRef({ x: 0, y: 0 });
   const dragRef = useRef({ index: -1, active: false });
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as { enabled: boolean } | null;
@@ -226,13 +233,18 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         let s = scales[ni] ?? 1.15;
         const hoverTarget = ni === hoveredRef.current ? 1 : 0;
         hoverAnim[ni] += (hoverTarget - hoverAnim[ni]) * kh;
-        const wobble = Math.sin(state.clock.elapsedTime * 7) * 0.16 * hoverAnim[ni];
         if (ni === hoveredRef.current) s *= 1.18;
         if (nodes[ni].id === selectedId) s *= 1.12;
         _iconScale.set(s, s, 1);
-        _rollQuat.setFromAxisAngle(_zAxis, wobble);
-        _rollQuat.premultiply(_camQuat);
-        _matrix.compose(_position, _rollQuat, _iconScale);
+        // 3D tilt: inclina o card nos eixos locais X/Y conforme a posição do
+        // ponteiro sobre ele, esmaecido pelo progresso de hover
+        const h = hoverAnim[ni];
+        const angleX = -tiltRef.current.y * 0.5 * h;
+        const angleY = tiltRef.current.x * 0.5 * h;
+        _qX.setFromAxisAngle(_xAxis, angleX);
+        _qY.setFromAxisAngle(_yAxis, angleY);
+        _tiltQuat.copy(_qY).multiply(_qX).premultiply(_camQuat);
+        _matrix.compose(_position, _tiltQuat, _iconScale);
         mesh.setMatrixAt(inst, _matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -281,6 +293,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           }}
           onPointerOut={() => {
             hoveredRef.current = -1;
+            tiltRef.current.x = 0;
+            tiltRef.current.y = 0;
             if (!dragRef.current.active) document.body.style.cursor = '';
           }}
           onClick={(e) => {
@@ -307,14 +321,26 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             document.body.style.cursor = 'grabbing';
           }}
           onPointerMove={(e) => {
-            if (!dragRef.current.active) return;
-            e.stopPropagation();
-            if (!e.ray.intersectPlane(_plane, _hit)) return;
-            const ni = dragRef.current.index;
+            if (dragRef.current.active) {
+              e.stopPropagation();
+              if (!e.ray.intersectPlane(_plane, _hit)) return;
+              const ni = dragRef.current.index;
+              const pos = positionsRef.current;
+              pos[ni * 3] = _hit.x + _grabOffset.x;
+              pos[ni * 3 + 1] = _hit.y + _grabOffset.y;
+              pos[ni * 3 + 2] = _hit.z + _grabOffset.z;
+              return;
+            }
+            const ni = byType.get(type)![e.instanceId ?? -1];
+            if (ni === undefined) return;
             const pos = positionsRef.current;
-            pos[ni * 3] = _hit.x + _grabOffset.x;
-            pos[ni * 3 + 1] = _hit.y + _grabOffset.y;
-            pos[ni * 3 + 2] = _hit.z + _grabOffset.z;
+            _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
+            _delta.copy(e.point).sub(_position);
+            _right.setFromMatrixColumn(camera.matrixWorld, 0);
+            _up.setFromMatrixColumn(camera.matrixWorld, 1);
+            const half = 0.55 * (scales[ni] ?? 1.15);
+            tiltRef.current.x = Math.max(-1, Math.min(1, _delta.dot(_right) / half));
+            tiltRef.current.y = Math.max(-1, Math.min(1, _delta.dot(_up) / half));
           }}
           onPointerUp={(e) => {
             if (!dragRef.current.active) return;
