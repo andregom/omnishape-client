@@ -152,6 +152,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
   const labelRefs = useRef<(THREE.Group | null)[]>([]);
   const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
+  const hoverLightRef = useRef<THREE.PointLight>(null!);
   const hoveredRef = useRef(-1);
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
   const tiltRef = useRef({ x: 0, y: 0 });
@@ -279,6 +280,25 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       mesh.instanceMatrix.needsUpdate = true;
     }
 
+    // reflexo de luz: point light posicionada entre o nó hovered e a câmera,
+    // intensidade acompanha o progresso do hover
+    const light = hoverLightRef.current;
+    if (light) {
+      const hi = hoveredRef.current;
+      let targetI = 0;
+      if (hi >= 0) {
+        _position.set(pos[hi * 3], pos[hi * 3 + 1], pos[hi * 3 + 2]);
+        _delta.copy(state.camera.position).sub(_position).normalize();
+        light.position.set(
+          _position.x + _delta.x * 1.4,
+          _position.y + _delta.y * 1.4 + 0.4,
+          _position.z + _delta.z * 1.4,
+        );
+        targetI = 4 * (hoverAnim[hi] ?? 0);
+      }
+      light.intensity += (targetI - light.intensity) * kh;
+    }
+
     const lines = linesRef.current;
     if (lines) {
       for (let e = 0; e < edgeIndex.length; e++) {
@@ -303,6 +323,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
 
   return (
     <>
+      <pointLight ref={hoverLightRef} intensity={0} distance={7} decay={2} />
       {types.map((type) => (
         <instancedMesh
           key={`${type}:${byType.get(type)!.length}`}
@@ -391,8 +412,13 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           }}
         >
           <planeGeometry args={[1, 1]} />
-          <meshBasicMaterial
+          <meshStandardMaterial
             map={getIconTexture(type)}
+            emissiveMap={getIconTexture(type)}
+            emissive="#ffffff"
+            emissiveIntensity={0.75}
+            roughness={0.28}
+            metalness={0.25}
             transparent
             alphaTest={0.05}
             depthWrite={false}
