@@ -1,1 +1,25 @@
 @import "tailwindcss";
+
+/*
+  Interatividade deve ser comunicada visualmente: todo elemento clicável exibe
+  cursor pointer no hover, salvo opt-out explícito via utility class do Tailwind
+  (ex.: `cursor-default`, `cursor-grab`), que por estar em layer posterior vence.
+*/
+@layer base {
+  a,
+  button,
+  select,
+  summary,
+  label,
+  [role='button'],
+  [role='link'],
+  [role='tab'],
+  [aria-current] {
+    cursor: pointer;
+  }
+
+  :is(a, button, select, summary, label, [role='button']):disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+}
