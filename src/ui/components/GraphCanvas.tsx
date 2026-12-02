@@ -14,6 +14,8 @@ const _position = new THREE.Vector3();
 const _target = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const _camQuat = new THREE.Quaternion();
+const _rollQuat = new THREE.Quaternion();
+const _zAxis = new THREE.Vector3(0, 0, 1);
 const _iconScale = new THREE.Vector3(1.15, 1.15, 1.15);
 const _plane = new THREE.Plane();
 const _normal = new THREE.Vector3();
@@ -145,6 +147,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const labelRefs = useRef<(THREE.Group | null)[]>([]);
   const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
   const hoveredRef = useRef(-1);
+  const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
   const dragRef = useRef({ index: -1, active: false });
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as { enabled: boolean } | null;
@@ -189,6 +192,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       });
       positionsRef.current = arr;
     }
+    if (hoverAnimRef.current.length !== nodes.length) {
+      hoverAnimRef.current = new Float32Array(nodes.length);
+    }
   }, [nodes, targets]);
 
   useFrame((state, delta) => {
@@ -209,6 +215,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     }
 
     _camQuat.copy(state.camera.quaternion);
+    const hoverAnim = hoverAnimRef.current;
+    const kh = 1 - Math.exp(-10 * delta);
     for (const [type, indices] of byType) {
       const mesh = typeMeshRefs.current.get(type);
       if (!mesh) continue;
@@ -216,10 +224,15 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         const ni = indices[inst];
         _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
         let s = scales[ni] ?? 1.15;
+        const hoverTarget = ni === hoveredRef.current ? 1 : 0;
+        hoverAnim[ni] += (hoverTarget - hoverAnim[ni]) * kh;
+        const wobble = Math.sin(state.clock.elapsedTime * 7) * 0.16 * hoverAnim[ni];
         if (ni === hoveredRef.current) s *= 1.18;
         if (nodes[ni].id === selectedId) s *= 1.12;
         _iconScale.set(s, s, 1);
-        _matrix.compose(_position, _camQuat, _iconScale);
+        _rollQuat.setFromAxisAngle(_zAxis, wobble);
+        _rollQuat.premultiply(_camQuat);
+        _matrix.compose(_position, _rollQuat, _iconScale);
         mesh.setMatrixAt(inst, _matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
