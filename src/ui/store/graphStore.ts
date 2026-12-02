@@ -24,12 +24,14 @@ interface GraphState {
   lastSequence: number;
   error: string | null;
   selectedId: string | null;
+  category: string | null;
   pinned: Map<string, Vec3>;
   loadWorkspace(): Promise<void>;
   morphTo(kind: LayoutKind): void;
   addDemoNode(): Promise<void>;
   syncNow(): Promise<void>;
   selectNode(id: string | null): void;
+  selectCategory(id: string | null): void;
   releaseDraggedNode(id: string, pos: Vec3): Promise<void>;
 }
 
@@ -43,10 +45,14 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   lastSequence: 0,
   error: null,
   selectedId: null,
+  category: 'personalDevelopment',
   pinned: new Map(),
 
   selectNode(id) {
     set({ selectedId: id });
+  },
+  selectCategory(id) {
+    set({ category: id });
   },
 
   async releaseDraggedNode(id, pos) {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { GraphCanvas } from './ui/components/GraphCanvas';
 import { LayoutSwitcher } from './ui/components/LayoutSwitcher';
+import { SideNav } from './ui/components/SideNav';
 import { SyncPanel } from './ui/components/SyncPanel';
 import { useGraphStore } from './ui/store/graphStore';
 
@@ -18,9 +19,14 @@ export default function App() {
         <LayoutSwitcher />
         <SyncPanel />
       </header>
-      <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-        <GraphCanvas />
-      </main>
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <aside className="w-48 shrink-0 overflow-y-auto border-r border-slate-800 px-2 py-3 sm:w-56">
+          <SideNav />
+        </aside>
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+          <GraphCanvas />
+        </main>
+      </div>
     </div>
   );
 }
