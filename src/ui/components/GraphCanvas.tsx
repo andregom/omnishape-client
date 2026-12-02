@@ -520,7 +520,7 @@ export function GraphCanvas() {
       onPointerMissed={() => selectNode(null)}
     >
       <color attach="background" args={['#0b1020']} />
-      <fog attach="fog" args={['#0b1020', 16, 42]} />
+      {layout === LayoutKind.CLOUD_3D && <fog attach="fog" args={['#0b1020', 16, 42]} />}
       <ambientLight intensity={0.55} />
       <directionalLight position={[6, 10, 6]} intensity={1.1} />
       <pointLight position={[-8, -4, -6]} intensity={0.5} color="#4f8ef7" />
