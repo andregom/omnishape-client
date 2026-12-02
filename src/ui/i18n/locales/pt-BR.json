@@ -12,5 +12,18 @@
     "label": "Idioma",
     "en": "English",
     "pt-BR": "Português (Brasil)"
+  },
+  "detail": {
+    "title": "Detalhes do nó",
+    "close": "Fechar",
+    "type": "Tipo",
+    "id": "ID",
+    "category": "Categoria",
+    "position": "Posição",
+    "version": "Versão",
+    "metadata": "Metadados",
+    "updatedAt": "Atualizado em",
+    "empty": "Selecione um nó para ver seus detalhes",
+    "editHint": "A edição estará disponível em versão futura"
   }
 }

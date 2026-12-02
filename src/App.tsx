@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { GraphCanvas } from './ui/components/GraphCanvas';
 import { LanguageSwitcher } from './ui/components/LanguageSwitcher';
 import { LayoutSwitcher } from './ui/components/LayoutSwitcher';
+import { NodeDetailPanel } from './ui/components/NodeDetailPanel';
 import { SideNav } from './ui/components/SideNav';
 import { SyncPanel } from './ui/components/SyncPanel';
 import { useGraphStore } from './ui/store/graphStore';
@@ -30,6 +31,7 @@ export default function App() {
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <GraphCanvas />
         </main>
+        <NodeDetailPanel />
       </div>
     </div>
   );

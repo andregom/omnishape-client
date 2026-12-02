@@ -12,5 +12,18 @@
     "label": "Language",
     "en": "English",
     "pt-BR": "Português (Brasil)"
+  },
+  "detail": {
+    "title": "Node details",
+    "close": "Close",
+    "type": "Type",
+    "id": "ID",
+    "category": "Category",
+    "position": "Position",
+    "version": "Version",
+    "metadata": "Metadata",
+    "updatedAt": "Updated at",
+    "empty": "Select a node to see its details",
+    "editHint": "Editing will be available in a future version"
   }
 }
