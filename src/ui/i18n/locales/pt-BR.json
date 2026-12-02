@@ -25,5 +25,13 @@
     "updatedAt": "Atualizado em",
     "empty": "Selecione um nó para ver seus detalhes",
     "editHint": "A edição estará disponível em versão futura"
+  },
+  "views": {
+    "graph": "Grafo",
+    "calendar": "Calendário"
+  },
+  "calendar": {
+    "title": "Calendário",
+    "emptyState": "A tela de calendário está sendo construída conforme a especificação em docs/specs/calendar-scheduling — a visualização de planejado vs. realizado com tolerâncias chega em breve."
   }
 }
