@@ -2,6 +2,8 @@
 
 **[▶ Demo ao vivo](https://andregom.github.io/omnishape-client/)**
 
+[![OmniShape: o mesmo grafo morfando entre nuvem 3D, lista, calendário, kanban e Gantt](docs/demo.gif)](https://andregom.github.io/omnishape-client/)
+
 Cliente desktop *offline-first* do OmniShape: um único grafo de tarefas, notas, eventos e documentos que **morfa** entre seis visualizações — nuvem 3D, lista, calendário, kanban, Gantt e gaveta por prioridade — com animação contínua entre elas.
 
 > A demo web roda inteiramente no navegador, com dados em memória e nós de exemplo. No app desktop (Tauri) os dados ficam num SQLite cifrado e sincronizam com o servidor.
