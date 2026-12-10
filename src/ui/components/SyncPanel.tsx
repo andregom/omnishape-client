@@ -8,14 +8,14 @@ export function SyncPanel() {
   const error = useGraphStore((s) => s.error);
   const mode = useGraphStore((s) => s.mode);
   const syncNow = useGraphStore((s) => s.syncNow);
-  const addDemoNode = useGraphStore((s) => s.addDemoNode);
+  const openCreate = useGraphStore((s) => s.openCreate);
 
   const signedOut = mode === 'signedOut';
 
   return (
     <div className="flex shrink-0 items-center gap-2 text-xs text-slate-400 sm:gap-3">
       <button
-        onClick={() => void addDemoNode()}
+        onClick={openCreate}
         disabled={signedOut}
         className="rounded bg-slate-700/60 px-2 py-1 font-medium text-slate-300 hover:bg-slate-600 disabled:opacity-50 sm:px-3"
       >

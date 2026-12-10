@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
+import { NodeChanges } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
 import { Vec3 } from '../../domain/model/Vec3';
 import { RemoteError } from '../../domain/model/RemoteError';
@@ -47,6 +48,8 @@ interface GraphState {
   /** Error code (RemoteErrorCode or 'loginRequired'); the UI translates it. */
   error: string | null;
   selectedId: string | null;
+  /** Side panel is showing the "new node" form (no node persisted yet). */
+  creating: boolean;
   category: string | null;
   pinned: Map<string, Vec3>;
   loadWorkspace(): Promise<void>;
@@ -55,7 +58,13 @@ interface GraphState {
   /** Leave the user's workspace (logout or expired session): back to the idle mode. */
   leaveWorkspace(): Promise<void>;
   morphTo(kind: LayoutKind): void;
-  addDemoNode(): Promise<void>;
+  /** Opens the side panel with an empty node form. */
+  openCreate(): void;
+  /** Closes the side panel (selection or creation). */
+  closePanel(): void;
+  /** Persists a validated new node (outbox + HLC) and selects it. */
+  createNode(changes: NodeChanges): Promise<void>;
+  updateNode(id: string, changes: NodeChanges): Promise<void>;
   syncNow(): Promise<void>;
   selectNode(id: string | null): void;
   selectCategory(id: string | null): void;
@@ -115,11 +124,18 @@ export const useGraphStore = create<GraphState>((set, get) => {
     lastSequence: 0,
     error: null,
     selectedId: null,
+    creating: false,
     category: 'personalDevelopment',
     pinned: new Map(),
 
     selectNode(id) {
-      set({ selectedId: id });
+      set({ selectedId: id, creating: false });
+    },
+    openCreate() {
+      set({ selectedId: null, creating: true });
+    },
+    closePanel() {
+      set({ selectedId: null, creating: false });
     },
     selectCategory(id) {
       set({ category: id });
@@ -146,7 +162,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     },
 
     async enterWorkspace(workspaceId, ownerId) {
-      set({ workspaceId, ownerId, mode: 'workspace', error: null, selectedId: null, pinned: new Map() });
+      set({ workspaceId, ownerId, mode: 'workspace', error: null, selectedId: null, creating: false, pinned: new Map() });
       await get().loadWorkspace();
       await get().syncNow();
     },
@@ -158,6 +174,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
         mode: IDLE_MODE,
         error: null,
         selectedId: null,
+        creating: false,
         pinned: new Map(),
       });
       await get().loadWorkspace();
@@ -168,16 +185,27 @@ export const useGraphStore = create<GraphState>((set, get) => {
       set({ layout: kind, targets: morphLayout.execute(kind, nodes), pinned: new Map() });
     },
 
-    async addDemoNode() {
+    async createNode(changes) {
       const { workspaceId, ownerId, layout } = get();
-      await manageNode.create({
-        workspaceId,
-        ownerId,
-        type: NodeType.TASK,
-        title: `Task ${Date.now() % 1000}`,
-      });
+      const node = await manageNode.create({ workspaceId, ownerId, ...changes });
       const nodes = await graphRepository.listNodes(workspaceId);
-      set({ nodes, targets: morphLayout.execute(layout, nodes) });
+      set({
+        nodes,
+        targets: morphLayout.execute(layout, nodes),
+        creating: false,
+        selectedId: node.id,
+      });
+    },
+
+    async updateNode(id, changes) {
+      const node = get().nodes.find((n) => n.id === id);
+      if (!node) return;
+      const updated = await manageNode.update(node, changes);
+      // keep a manual pin: a type change re-lays the node only on the next morph
+      const nodes = get().nodes.map((n) => (n.id === id ? updated : n));
+      const targets = morphLayout.execute(get().layout, nodes);
+      for (const [pid, pos] of get().pinned) targets.set(pid, pos);
+      set({ nodes, targets });
     },
 
     async syncNow() {

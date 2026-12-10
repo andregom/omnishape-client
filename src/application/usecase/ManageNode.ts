@@ -1,4 +1,5 @@
 import { createNode, GraphNode, NewGraphNode } from '../../domain/model/GraphNode';
+import { NodeChanges } from '../../domain/model/NodeFields';
 import { Vec3 } from '../../domain/model/Vec3';
 import { IGraphRepository } from '../../domain/port/IGraphRepository';
 import { IOutboxStore } from '../../domain/port/IOutboxStore';
@@ -51,6 +52,28 @@ export class ManageNode {
     const updated: GraphNode = {
       ...node,
       title,
+      version: node.version + 1,
+      hlcTimestamp: this.clock.tick(),
+    };
+    await this.repository.upsertNode(updated);
+    await this.outbox.append(
+      updated.workspaceId,
+      'NODE',
+      toNodePayload(updated),
+      updated.hlcTimestamp,
+    );
+    return updated;
+  }
+
+  /** Applies validated form changes (see domain/model/NodeFields#parseNodeForm). */
+  async update(node: GraphNode, changes: NodeChanges): Promise<GraphNode> {
+    if (!changes.title) throw new Error('GraphNode.title is required');
+    const updated: GraphNode = {
+      ...node,
+      type: changes.type,
+      title: changes.title,
+      contentMarkdown: changes.contentMarkdown,
+      metadata: changes.metadata,
       version: node.version + 1,
       hlcTimestamp: this.clock.tick(),
     };

@@ -31,6 +31,15 @@ async function signIn(page: Page, mode: 'login' | 'register', user = email, secr
   await page.getByRole('button', { name: mode === 'login' ? 'Sign in' : 'Create account' }).last().click();
 }
 
+/** "+ Node" opens the side panel; the type is chosen first, then the fields unlock. */
+async function createNode(page: Page, title: string) {
+  await page.getByRole('button', { name: '+ Node' }).click();
+  await expect(page.getByLabel('Title')).toBeDisabled();
+  await page.getByText('Note', { exact: true }).click();
+  await page.getByLabel('Title').fill(title);
+  await page.getByRole('button', { name: 'Create' }).click();
+}
+
 async function sync(page: Page) {
   const before = await seq(page).textContent();
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
@@ -70,8 +79,8 @@ test('two devices stay in sync through server-java', async ({ browser }) => {
   await expect(nodes(deviceA)).toHaveCount(0);
 
   // A creates two nodes offline-first, then pushes
-  await deviceA.getByRole('button', { name: '+ Node' }).click();
-  await deviceA.getByRole('button', { name: '+ Node' }).click();
+  await createNode(deviceA, 'A one');
+  await createNode(deviceA, 'A two');
   await expect(nodes(deviceA)).toHaveCount(2);
   await sync(deviceA);
   await expect(seq(deviceA)).not.toHaveText('seq: 0');
@@ -86,7 +95,7 @@ test('two devices stay in sync through server-java', async ({ browser }) => {
   await expect(seq(deviceB)).toHaveText((await seq(deviceA).textContent()) ?? '');
 
   // Round trip: B creates one, A pulls it
-  await deviceB.getByRole('button', { name: '+ Node' }).click();
+  await createNode(deviceB, 'From B');
   await sync(deviceB);
   await sync(deviceA);
   await expect(nodes(deviceA)).toHaveCount(3);

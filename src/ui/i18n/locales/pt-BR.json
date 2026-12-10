@@ -24,7 +24,44 @@
     "metadata": "Metadados",
     "updatedAt": "Atualizado em",
     "empty": "Selecione um nó para ver seus detalhes",
-    "editHint": "A edição estará disponível em versão futura"
+    "newTitle": "Novo nó",
+    "chooseType": "O que é este nó?",
+    "chooseTypeHint": "Escolha um tipo acima para preencher os campos.",
+    "titleLabel": "Título",
+    "content": "Descrição",
+    "tagsHint": "separadas, por vírgula",
+    "create": "Criar",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "saved": "Salvo",
+    "developer": "Desenvolvedor"
+  },
+  "nodeType": {
+    "TASK": "Tarefa",
+    "COMPLETED": "Concluída",
+    "EVENT": "Evento",
+    "KNOWLEDGE": "Conhecimento",
+    "NOTE": "Nota",
+    "DOCUMENT": "Documento"
+  },
+  "field": {
+    "dueDate": "Prazo",
+    "completedAt": "Concluída em",
+    "priority": "Prioridade (1–5)",
+    "startAt": "Início",
+    "endAt": "Fim",
+    "location": "Local",
+    "tags": "Tags",
+    "sourceUrl": "Fonte (URL)",
+    "url": "Link"
+  },
+  "fieldError": {
+    "required": "Obrigatório",
+    "outOfRange": "Fora do intervalo",
+    "notANumber": "Deve ser um número",
+    "invalidUrl": "Informe um link http(s)",
+    "invalidDate": "Data inválida",
+    "endBeforeStart": "Termina antes de começar"
   },
   "auth": {
     "login": "Entrar",

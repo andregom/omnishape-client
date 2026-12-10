@@ -20,7 +20,12 @@ test('demo build works offline and never calls the server', async ({ page }) => 
 
   // still interactive: adding a node works locally
   await page.getByRole('button', { name: '+ Node' }).click();
+  await page.getByText('Event', { exact: true }).click();
+  await page.getByLabel('Title').fill('Demo event');
+  await page.getByLabel('Starts').fill('2026-12-10T10:00');
+  await page.getByRole('button', { name: 'Create' }).click();
   await expect(nodes).toHaveCount(9);
+  await expect(page.getByRole('complementary', { name: 'Node details' })).toBeVisible();
   await page.getByRole('button', { name: 'Kanban' }).click();
 
   expect(apiCalls, 'demo must not call the API').toEqual([]);

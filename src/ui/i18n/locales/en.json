@@ -24,7 +24,44 @@
     "metadata": "Metadata",
     "updatedAt": "Updated at",
     "empty": "Select a node to see its details",
-    "editHint": "Editing will be available in a future version"
+    "newTitle": "New node",
+    "chooseType": "What is this node?",
+    "chooseTypeHint": "Pick a type above to fill in the fields.",
+    "titleLabel": "Title",
+    "content": "Description",
+    "tagsHint": "comma, separated",
+    "create": "Create",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Saved",
+    "developer": "Developer"
+  },
+  "nodeType": {
+    "TASK": "Task",
+    "COMPLETED": "Completed",
+    "EVENT": "Event",
+    "KNOWLEDGE": "Knowledge",
+    "NOTE": "Note",
+    "DOCUMENT": "Document"
+  },
+  "field": {
+    "dueDate": "Due date",
+    "completedAt": "Completed on",
+    "priority": "Priority (1–5)",
+    "startAt": "Starts",
+    "endAt": "Ends",
+    "location": "Location",
+    "tags": "Tags",
+    "sourceUrl": "Source URL",
+    "url": "Link"
+  },
+  "fieldError": {
+    "required": "Required",
+    "outOfRange": "Out of range",
+    "notANumber": "Must be a number",
+    "invalidUrl": "Enter an http(s) link",
+    "invalidDate": "Invalid date",
+    "endBeforeStart": "Ends before it starts"
   },
   "auth": {
     "login": "Sign in",
