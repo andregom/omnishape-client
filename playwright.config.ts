@@ -11,6 +11,9 @@ const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: false,
+  // Serial on purpose: the WebGL/touch demo specs running beside the real-server sync spec
+  // starved it of CPU (register → "Sign out" missed its 5 s expect). ~1 min, but deterministic.
+  workers: 1,
   retries: 0,
   reporter: [['list']],
   timeout: 60_000,
