@@ -1,11 +1,13 @@
-import { memo, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { memo, useMemo, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GraphNode } from '../../domain/model/GraphNode';
 import {
   FieldError,
   FieldSpec,
   NODE_TYPE_FIELDS,
+  nowTimeInput,
   parseNodeForm,
+  todayInput,
   toFormValues,
 } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
@@ -25,7 +27,7 @@ const INPUT_TYPE: Record<FieldSpec['kind'], string> = {
   text: 'text',
   number: 'number',
   date: 'date',
-  datetime: 'datetime-local',
+  time: 'time',
   url: 'url',
   tags: 'text',
 };
@@ -46,22 +48,39 @@ function Row({ label, value, mono }: { label: string; value: string; mono?: bool
   );
 }
 
+/** Opens the native calendar/clock on click instead of making users aim at the tiny icon. */
+function openPicker(e: MouseEvent<HTMLInputElement>) {
+  try {
+    e.currentTarget.showPicker?.();
+  } catch {
+    // unsupported or not a user gesture: the native control still works
+  }
+}
+
 function Field({
   id,
   label,
   error,
+  action,
+  className = '',
   children,
 }: {
   id: string;
   label: string;
   error?: string;
+  /** Optional quick-fill control shown at the right of the label ("Today", "Now"). */
+  action?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-[11px] uppercase tracking-wide text-slate-500">
-        {label}
-      </label>
+    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={id} className="truncate text-[11px] uppercase tracking-wide text-slate-500">
+          {label}
+        </label>
+        {action}
+      </div>
       {children}
       {error && (
         <span id={`${id}-error`} className="text-[11px] text-red-400">
@@ -201,32 +220,55 @@ function NodeForm({ node }: { node: GraphNode | null }) {
           />
         </Field>
 
-        {type &&
-          NODE_TYPE_FIELDS[type].map((spec) => {
-            const id = `node-field-${spec.key}`;
-            return (
-              <Field key={spec.key} id={id} label={t(`field.${spec.key}`)} error={errorText(spec.key)}>
-                <input
+        {type && (
+          <div className="grid grid-cols-2 gap-x-2 gap-y-3">
+            {NODE_TYPE_FIELDS[type].map((spec) => {
+              const id = `node-field-${spec.key}`;
+              const setValue = (value: string) => {
+                setFields((prev) => ({ ...prev, [spec.key]: value }));
+                touch();
+              };
+              const isPicker = spec.kind === 'date' || spec.kind === 'time';
+              const quickFill = isPicker && (
+                <button
+                  type="button"
+                  onClick={() => setValue(spec.kind === 'date' ? todayInput() : nowTimeInput())}
+                  className="shrink-0 rounded px-1 text-[11px] text-sky-400 hover:bg-sky-500/10 hover:text-sky-300"
+                >
+                  {spec.kind === 'date' ? t('detail.today') : t('detail.now')}
+                </button>
+              );
+              return (
+                <Field
+                  key={spec.key}
                   id={id}
-                  type={INPUT_TYPE[spec.kind]}
-                  min={spec.min}
-                  max={spec.max}
-                  step={spec.kind === 'number' ? 1 : undefined}
-                  required={spec.required}
-                  placeholder={spec.kind === 'tags' ? t('detail.tagsHint') : spec.kind === 'url' ? 'https://' : undefined}
-                  value={fields[spec.key] ?? ''}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setFields((prev) => ({ ...prev, [spec.key]: value }));
-                    touch();
-                  }}
-                  aria-invalid={!!errors[spec.key]}
-                  aria-describedby={errors[spec.key] ? `${id}-error` : undefined}
-                  className={`${inputClass} [color-scheme:dark]`}
-                />
-              </Field>
-            );
-          })}
+                  label={t(`field.${spec.key}`)}
+                  error={errorText(spec.key)}
+                  action={quickFill}
+                  className={spec.half ? 'col-span-1' : 'col-span-2'}
+                >
+                  <input
+                    id={id}
+                    type={INPUT_TYPE[spec.kind]}
+                    min={spec.min}
+                    max={spec.max}
+                    step={spec.kind === 'number' ? 1 : undefined}
+                    required={spec.required}
+                    placeholder={
+                      spec.kind === 'tags' ? t('detail.tagsHint') : spec.kind === 'url' ? 'https://' : undefined
+                    }
+                    value={fields[spec.key] ?? ''}
+                    onChange={(e) => setValue(e.target.value)}
+                    onClick={isPicker ? openPicker : undefined}
+                    aria-invalid={!!errors[spec.key]}
+                    aria-describedby={errors[spec.key] ? `${id}-error` : undefined}
+                    className={`${inputClass} [color-scheme:dark] ${isPicker ? 'cursor-pointer' : ''}`}
+                  />
+                </Field>
+              );
+            })}
+          </div>
+        )}
 
         <Field id="node-content" label={t('detail.content')}>
           <textarea
@@ -280,7 +322,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
 
   return (
     <aside
-      className="flex w-64 shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-slate-900/60 px-3 py-3 sm:w-72"
+      className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-slate-900/60 px-4 py-3 lg:w-96"
       aria-label={node ? t('detail.title') : t('detail.newTitle')}
     >
       <div className="mb-3 flex items-start justify-between gap-2">

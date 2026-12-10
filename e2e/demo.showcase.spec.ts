@@ -22,7 +22,7 @@ test('demo build works offline and never calls the server', async ({ page }) => 
   await page.getByRole('button', { name: '+ Node' }).click();
   await page.getByText('Event', { exact: true }).click();
   await page.getByLabel('Title').fill('Demo event');
-  await page.getByLabel('Starts').fill('2026-12-10T10:00');
+  await page.getByRole('button', { name: 'Today' }).first().click(); // only the start date is required
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(nodes).toHaveCount(9);
   await expect(page.getByRole('complementary', { name: 'Node details' })).toBeVisible();

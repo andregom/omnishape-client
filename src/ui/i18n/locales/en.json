@@ -34,7 +34,9 @@
     "save": "Save",
     "cancel": "Cancel",
     "saved": "Saved",
-    "developer": "Developer"
+    "developer": "Developer",
+    "today": "Today",
+    "now": "Now"
   },
   "nodeType": {
     "TASK": "Task",
@@ -48,12 +50,14 @@
     "dueDate": "Due date",
     "completedAt": "Completed on",
     "priority": "Priority (1–5)",
-    "startAt": "Starts",
-    "endAt": "Ends",
     "location": "Location",
     "tags": "Tags",
     "sourceUrl": "Source URL",
-    "url": "Link"
+    "url": "Link",
+    "startDate": "Start date",
+    "startTime": "Start time",
+    "endDate": "End date",
+    "endTime": "End time"
   },
   "fieldError": {
     "required": "Required",
@@ -61,7 +65,8 @@
     "notANumber": "Must be a number",
     "invalidUrl": "Enter an http(s) link",
     "invalidDate": "Invalid date",
-    "endBeforeStart": "Ends before it starts"
+    "endBeforeStart": "Ends before it starts",
+    "invalidTime": "Invalid time"
   },
   "auth": {
     "login": "Sign in",

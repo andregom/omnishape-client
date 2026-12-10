@@ -9,7 +9,7 @@ import { NodeType } from './NodeType';
  * typed metadata and `toFormValues` does the reverse. Unknown metadata keys (written by
  * other clients or future versions) are preserved on save.
  */
-export type FieldKind = 'text' | 'number' | 'date' | 'datetime' | 'url' | 'tags';
+export type FieldKind = 'text' | 'number' | 'date' | 'time' | 'url' | 'tags';
 
 export interface FieldSpec {
   readonly key: string;
@@ -17,6 +17,8 @@ export interface FieldSpec {
   readonly required?: boolean;
   readonly min?: number;
   readonly max?: number;
+  /** Rendered side by side with the next half-width field (date + time pairs). */
+  readonly half?: boolean;
 }
 
 const PRIORITY: FieldSpec = { key: 'priority', kind: 'number', min: 1, max: 5 };
@@ -25,9 +27,14 @@ const TAGS: FieldSpec = { key: 'tags', kind: 'tags' };
 export const NODE_TYPE_FIELDS: Readonly<Record<NodeType, readonly FieldSpec[]>> = {
   [NodeType.TASK]: [{ key: 'dueDate', kind: 'date' }, PRIORITY],
   [NodeType.COMPLETED]: [{ key: 'completedAt', kind: 'date' }, PRIORITY],
+  // Floating wall-clock values (like calendar apps): "10:00" stays 10:00 on every device.
+  // Only the start date is required; times are optional; an end time without an end
+  // date ends on the start date.
   [NodeType.EVENT]: [
-    { key: 'startAt', kind: 'datetime', required: true },
-    { key: 'endAt', kind: 'datetime' },
+    { key: 'startDate', kind: 'date', required: true, half: true },
+    { key: 'startTime', kind: 'time', half: true },
+    { key: 'endDate', kind: 'date', half: true },
+    { key: 'endTime', kind: 'time', half: true },
     { key: 'location', kind: 'text' },
     PRIORITY,
   ],
@@ -41,7 +48,7 @@ const SCHEMA_KEYS: ReadonlySet<string> = new Set(
   Object.values(NODE_TYPE_FIELDS).flatMap((fields) => fields.map((f) => f.key)),
 );
 
-export type FieldError = 'required' | 'outOfRange' | 'notANumber' | 'invalidUrl' | 'invalidDate' | 'endBeforeStart';
+export type FieldError = 'required' | 'outOfRange' | 'notANumber' | 'invalidUrl' | 'invalidDate' | 'invalidTime' | 'endBeforeStart';
 
 export interface NodeFormInput {
   readonly type: NodeType;
@@ -64,11 +71,14 @@ export type ParseResult =
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** ISO instant → `YYYY-MM-DDTHH:mm` in the device's local time (datetime-local input). */
-function isoToLocalInput(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** Today as `YYYY-MM-DD` in local time (the "Today" button of date fields). */
+export function todayInput(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** Current time as `HH:mm` in local time (the "Now" button of time fields). */
+export function nowTimeInput(now: Date = new Date()): string {
+  return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 function isValidUrl(raw: string): boolean {
@@ -83,7 +93,6 @@ function isValidUrl(raw: string): boolean {
 function toFormValue(spec: FieldSpec, value: unknown): string {
   if (value === undefined || value === null) return '';
   if (spec.kind === 'tags') return Array.isArray(value) ? value.join(', ') : String(value);
-  if (spec.kind === 'datetime') return typeof value === 'string' ? isoToLocalInput(value) : '';
   return String(value);
 }
 
@@ -110,11 +119,8 @@ function parseField(spec: FieldSpec, raw: string): { value?: unknown; error?: Fi
       return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))
         ? { value: text }
         : { error: 'invalidDate' };
-    case 'datetime': {
-      // datetime-local is wall-clock time on this device; store an unambiguous instant for sync
-      const d = new Date(text);
-      return Number.isNaN(d.getTime()) ? { error: 'invalidDate' } : { value: d.toISOString() };
-    }
+    case 'time':
+      return /^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? { value: text } : { error: 'invalidTime' };
     case 'url':
       return isValidUrl(text) ? { value: text } : { error: 'invalidUrl' };
     case 'tags': {
@@ -148,12 +154,15 @@ export function parseNodeForm(
     else if (value !== undefined) metadata[spec.key] = value;
   }
 
-  if (
-    typeof metadata.startAt === 'string' &&
-    typeof metadata.endAt === 'string' &&
-    Date.parse(metadata.endAt) < Date.parse(metadata.startAt)
-  ) {
-    errors.endAt = 'endBeforeStart';
+  const hasEnd = metadata.endDate !== undefined || metadata.endTime !== undefined;
+  if (input.type === NodeType.EVENT && hasEnd && Object.keys(errors).length === 0) {
+    const startDate = metadata.startDate as string;
+    const endDate = (metadata.endDate as string | undefined) ?? startDate;
+    // ISO-shaped strings compare chronologically; a missing start time is the start of the
+    // day and a missing end time the end of it, so date-only events never conflict.
+    const start = `${startDate}T${(metadata.startTime as string | undefined) ?? '00:00'}`;
+    const end = `${endDate}T${(metadata.endTime as string | undefined) ?? '23:59'}`;
+    if (end < start) errors[endDate === startDate ? 'endTime' : 'endDate'] = 'endBeforeStart';
   }
 
   if (Object.keys(errors).length) return { ok: false, errors };

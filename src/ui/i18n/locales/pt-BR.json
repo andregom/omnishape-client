@@ -34,7 +34,9 @@
     "save": "Salvar",
     "cancel": "Cancelar",
     "saved": "Salvo",
-    "developer": "Desenvolvedor"
+    "developer": "Desenvolvedor",
+    "today": "Hoje",
+    "now": "Agora"
   },
   "nodeType": {
     "TASK": "Tarefa",
@@ -48,12 +50,14 @@
     "dueDate": "Prazo",
     "completedAt": "Concluída em",
     "priority": "Prioridade (1–5)",
-    "startAt": "Início",
-    "endAt": "Fim",
     "location": "Local",
     "tags": "Tags",
     "sourceUrl": "Fonte (URL)",
-    "url": "Link"
+    "url": "Link",
+    "startDate": "Data de início",
+    "startTime": "Hora de início",
+    "endDate": "Data de fim",
+    "endTime": "Hora de fim"
   },
   "fieldError": {
     "required": "Obrigatório",
@@ -61,7 +65,8 @@
     "notANumber": "Deve ser um número",
     "invalidUrl": "Informe um link http(s)",
     "invalidDate": "Data inválida",
-    "endBeforeStart": "Termina antes de começar"
+    "endBeforeStart": "Termina antes de começar",
+    "invalidTime": "Hora inválida"
   },
   "auth": {
     "login": "Entrar",

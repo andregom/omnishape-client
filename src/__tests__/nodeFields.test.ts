@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ManageNode } from '../application/usecase/ManageNode';
-import { NODE_TYPE_FIELDS, parseNodeForm, toFormValues } from '../domain/model/NodeFields';
+import {
+  NODE_TYPE_FIELDS,
+  nowTimeInput,
+  parseNodeForm,
+  todayInput,
+  toFormValues,
+} from '../domain/model/NodeFields';
 import { NodeType } from '../domain/model/NodeType';
 import { HlcClock } from '../domain/service/HlcClock';
 import { InMemoryGraphRepository } from '../infra/persistence/InMemoryGraphRepository';
@@ -30,22 +36,53 @@ describe('NodeFields', () => {
     expect(!doc.ok && doc.errors.url).toBe('invalidUrl');
   });
 
-  it('requires an event start and an end not before it', () => {
-    const noStart = parseNodeForm({ ...base, type: NodeType.EVENT, fields: {} });
-    expect(!noStart.ok && noStart.errors.startAt).toBe('required');
-    const backwards = parseNodeForm({
-      ...base,
-      type: NodeType.EVENT,
-      fields: { startAt: '2026-12-10T10:00', endAt: '2026-12-10T09:00' },
-    });
-    expect(!backwards.ok && backwards.errors.endAt).toBe('endBeforeStart');
+  it('requires only the event start date; times and end are optional', () => {
+    const none = parseNodeForm({ ...base, type: NodeType.EVENT, fields: {} });
+    expect(none).toEqual({ ok: false, errors: { startDate: 'required' } });
+    const dateOnly = parseNodeForm({ ...base, type: NodeType.EVENT, fields: { startDate: '2026-12-10' } });
+    expect(dateOnly.ok && dateOnly.value.metadata).toEqual({ startDate: '2026-12-10' });
   });
 
-  it('stores event times as ISO instants and round-trips them to the input format', () => {
-    const r = parseNodeForm({ ...base, type: NodeType.EVENT, fields: { startAt: '2026-12-10T10:30' } });
-    if (!r.ok) throw new Error('expected ok');
-    expect(r.value.metadata.startAt).toMatch(/Z$/);
-    expect(toFormValues(NodeType.EVENT, r.value.metadata).startAt).toBe('2026-12-10T10:30');
+  it('stores floating date and time strings', () => {
+    const r = parseNodeForm({
+      ...base,
+      type: NodeType.EVENT,
+      fields: { startDate: '2026-12-10', startTime: '10:30', endTime: '11:00' },
+    });
+    expect(r.ok && r.value.metadata).toEqual({ startDate: '2026-12-10', startTime: '10:30', endTime: '11:00' });
+    if (r.ok) expect(toFormValues(NodeType.EVENT, r.value.metadata).startTime).toBe('10:30');
+  });
+
+  it('rejects an end before the start (same-day time or earlier date)', () => {
+    const sameDay = parseNodeForm({
+      ...base,
+      type: NodeType.EVENT,
+      fields: { startDate: '2026-12-10', startTime: '10:00', endTime: '09:00' },
+    });
+    expect(!sameDay.ok && sameDay.errors).toEqual({ endTime: 'endBeforeStart' });
+    const earlier = parseNodeForm({
+      ...base,
+      type: NodeType.EVENT,
+      fields: { startDate: '2026-12-10', endDate: '2026-12-09' },
+    });
+    expect(!earlier.ok && earlier.errors).toEqual({ endDate: 'endBeforeStart' });
+    const allDay = parseNodeForm({
+      ...base,
+      type: NodeType.EVENT,
+      fields: { startDate: '2026-12-10', startTime: '18:00', endDate: '2026-12-10' },
+    });
+    expect(allDay.ok).toBe(true);
+  });
+
+  it('rejects malformed times', () => {
+    const r = parseNodeForm({ ...base, type: NodeType.EVENT, fields: { startDate: '2026-12-10', startTime: '25:00' } });
+    expect(!r.ok && r.errors.startTime).toBe('invalidTime');
+  });
+
+  it('formats Today/Now quick-fill values in local time', () => {
+    const d = new Date(2026, 0, 5, 7, 4);
+    expect(todayInput(d)).toBe('2026-01-05');
+    expect(nowTimeInput(d)).toBe('07:04');
   });
 
   it('dedupes tags', () => {
@@ -73,7 +110,7 @@ describe('ManageNode.update', () => {
       type: NodeType.EVENT,
       title: 'b',
       contentMarkdown: 'body',
-      metadata: { startAt: '2026-12-10T10:00:00.000Z' },
+      metadata: { startDate: '2026-12-10' },
     });
 
     expect(updated).toMatchObject({ type: NodeType.EVENT, title: 'b', version: node.version + 1 });
