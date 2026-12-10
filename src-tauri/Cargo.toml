@@ -1,6 +1,6 @@
 [package]
 name = "omnishape-client"
-version = "0.0.1"
+version = "0.1.0"
 description = "OmniShape local-first spatial client (Tauri v2)"
 edition = "2021"
 rust-version = "1.77.2"
