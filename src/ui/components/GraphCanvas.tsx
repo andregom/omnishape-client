@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Billboard, Grid, MapControls, OrbitControls, Text } from '@react-three/drei';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
@@ -118,10 +119,21 @@ function strokePath(ctx: CanvasRenderingContext2D, type: string) {
 const REST_TILT_X = 0.15;
 const REST_TILT_Y = -0.2;
 /** Hover feel: extra tilt (rad), hover/selection scale and reflection — kept subtle on purpose. */
-const TILT_MAX = 0.1;
+const TILT_MAX = 0.18;
 const HOVER_SCALE = 1.06;
 const SELECTED_SCALE = 1.06;
-const HOVER_LIGHT = 0.9;
+const HOVER_LIGHT = 2.2;
+/**
+ * Life: every card turns slightly toward the pointer (parallax, rad at the screen edge) and
+ * sways gently on its own phase, so the lights and reflections keep moving over the scene.
+ */
+const PARALLAX = 0.14;
+const SWAY = 0.045;
+const SWAY_SPEED = 0.7;
+const REDUCED_MOTION =
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Strength of the environment reflections on every card (local RoomEnvironment, no network). */
+const ENV_INTENSITY = 0.45;
 
 /**
  * Card body: a thin rounded slab behind the icon face, so a tilted card shows a soft edge.
@@ -209,6 +221,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const hoveredRef = useRef(-1);
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
   const tiltRef = useRef({ x: 0, y: 0 });
+  const parallaxRef = useRef({ x: 0, y: 0 });
   const dragRef = useRef({ index: -1, active: false });
   const cursorFlags = useRef({ hover: false, nodeDrag: false, cameraDrag: false });
   const camera = useThree((s) => s.camera);
@@ -314,6 +327,12 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     }
 
     _camQuat.copy(state.camera.quaternion);
+    // smoothed pointer parallax shared by all cards (state.pointer is NDC, -1..1)
+    const par = parallaxRef.current;
+    const kp = 1 - Math.exp(-3 * delta);
+    par.x += (state.pointer.x - par.x) * kp;
+    par.y += (state.pointer.y - par.y) * kp;
+    const time = REDUCED_MOTION ? 0 : state.clock.elapsedTime * SWAY_SPEED;
     const hoverAnim = hoverAnimRef.current;
     const kh = 1 - Math.exp(-10 * delta);
     const khIn = 1 - Math.exp(-12 * delta);
@@ -335,8 +354,11 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         // 3D tilt: inclina o card nos eixos locais X/Y conforme a posição do
         // ponteiro sobre ele, esmaecido pelo progresso de hover
         const h = hoverAnim[ni];
-        const angleX = REST_TILT_X - tiltRef.current.y * TILT_MAX * h;
-        const angleY = REST_TILT_Y + tiltRef.current.x * TILT_MAX * h;
+        const sway = REDUCED_MOTION ? 0 : SWAY;
+        const angleX =
+          REST_TILT_X - par.y * PARALLAX + sway * Math.sin(time + ni * 1.7) - tiltRef.current.y * TILT_MAX * h;
+        const angleY =
+          REST_TILT_Y + par.x * PARALLAX + sway * Math.cos(time * 0.8 + ni * 2.3) + tiltRef.current.x * TILT_MAX * h;
         _qX.setFromAxisAngle(_xAxis, angleX);
         _qY.setFromAxisAngle(_yAxis, angleY);
         _tiltQuat.copy(_qY).multiply(_qX).premultiply(_camQuat);
@@ -584,6 +606,26 @@ function CameraRig() {
   return null;
 }
 
+/** Image-based lighting built locally (no HDR download: the demo must not hit the network). */
+function SceneEnvironment() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    const env = pmrem.fromScene(room, 0.04).texture;
+    scene.environment = env;
+    scene.environmentIntensity = ENV_INTENSITY;
+    return () => {
+      scene.environment = null;
+      env.dispose();
+      room.dispose();
+      pmrem.dispose();
+    };
+  }, [gl, scene]);
+  return null;
+}
+
 export function GraphCanvas() {
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
@@ -598,6 +640,7 @@ export function GraphCanvas() {
     >
       <color attach="background" args={['#0b1020']} />
       {layout === LayoutKind.CLOUD_3D && <fog attach="fog" args={['#0b1020', 16, 42]} />}
+      <SceneEnvironment />
       <ambientLight intensity={0.55} />
       <directionalLight position={[6, 10, 6]} intensity={1.1} />
       <pointLight position={[-8, -4, -6]} intensity={0.5} color="#4f8ef7" />
