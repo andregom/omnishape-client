@@ -4,3 +4,7 @@ src-tauri/target/
 src-tauri/gen/
 .local-data/
 *.local
+# Playwright
+test-results/
+playwright-report/
+blob-report/

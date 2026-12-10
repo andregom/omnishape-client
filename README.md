@@ -6,7 +6,7 @@
 
 Cliente desktop *offline-first* do OmniShape: um único grafo de tarefas, notas, eventos e documentos que **morfa** entre seis visualizações — nuvem 3D, lista, calendário, kanban, Gantt e gaveta por prioridade — com animação contínua entre elas.
 
-> A demo web roda inteiramente no navegador, com dados em memória e nós de exemplo. No app desktop (Tauri) os dados ficam num SQLite cifrado e sincronizam com o servidor.
+> A demo web é um **build separado** (`VITE_APP_MODE=demo`): roda inteiramente no navegador, com nós de exemplo em memória, sem login e sem nenhuma chamada de rede. O app real exige conta, carrega o workspace do servidor e sincroniza (no desktop, os dados locais ficam num SQLite cifrado).
 
 ## Stack
 
@@ -14,7 +14,7 @@ Cliente desktop *offline-first* do OmniShape: um único grafo de tarefas, notas,
 |---|---|
 | UI | React 19, React Three Fiber + drei (Three.js), Tailwind CSS 4, Zustand, i18next (pt-BR / en) |
 | Desktop | Tauri v2 (Rust), `rusqlite` com **SQLCipher** (banco local cifrado) |
-| Qualidade | TypeScript estrito, ESLint (react-hooks), Vitest |
+| Qualidade | TypeScript estrito, ESLint (react-hooks), Vitest, Playwright (E2E) |
 
 ## Arquitetura
 
@@ -37,7 +37,8 @@ Pontos de destaque:
 - **Layouts como Strategy.** Cada visualização é uma função pura `nós → posições`; a UI só interpola entre alvos, então trocar de layout é uma animação, não uma troca de tela.
 - **Composition root por ambiente.** `ui/wiring.ts` injeta SQLCipher no Tauri e repositórios em memória no navegador — o que torna esta demo possível sem nenhuma mudança no domínio.
 - **Sync offline-first com HLC.** Toda mutação gera uma entrada de *outbox* carimbada por um Hybrid Logical Clock; o `SyncWorker` faz push/pull incremental por cursor de sequência, resolvendo conflitos por *last-writer-wins* sobre o timestamp HLC.
-- **Contract-First.** Os tipos de sync espelham o contrato OpenAPI do servidor.
+- **Contract-First.** Os tipos de wire são **gerados** do contrato OpenAPI do servidor (`pnpm gen:api`); um contrato alterado quebra o `tsc` onde importa.
+- **Sessão JWT.** Um único `ApiClient` anexa o Bearer, faz refresh *single-flight* no 401 (o refresh é de uso único) e converte erros RFC 7807 em códigos estáveis.
 - **Fronteira verificada.** Um teste (`domainBoundary.test.ts`) falha se `domain/` importar React, Three, Tauri ou Zustand.
 
 ## Rodando localmente
@@ -46,14 +47,16 @@ Pré-requisitos: Node 24+, pnpm (versão em `package.json`), e para o desktop o 
 
 ```bash
 pnpm install
-pnpm dev            # web em http://localhost:1420 (dados em memória)
+pnpm dev:demo       # versão demo em http://localhost:1420 (sem servidor)
+pnpm dev            # app real em http://localhost:1420 (precisa do servidor em VITE_SYNC_API_URL)
 pnpm test           # Vitest
 pnpm lint           # ESLint
+pnpm e2e            # Playwright: app real contra o servidor + build demo
 pnpm tauri dev      # app desktop (requer OMNISHAPE_DB_KEY no ambiente)
 ```
 
-`OMNISHAPE_DB_KEY` é a chave do SQLCipher e é **obrigatória** no app desktop; ela nunca é versionada. `VITE_SYNC_API_URL` aponta o sync para o servidor (padrão `http://localhost:8080`).
+`OMNISHAPE_DB_KEY` é a chave do SQLCipher e é **obrigatória** no app desktop; ela nunca é versionada. `VITE_SYNC_API_URL` aponta o app real para o servidor (padrão `http://localhost:8080`).
 
 ## Sobre este repositório
 
-Este repositório é o pacote cliente extraído (com histórico) do monorepo do OmniShape, cujo servidor (Java 21 / Spring Boot) permanece privado. Por isso o botão **Sync** da demo retorna erro: não há servidor público.
+Este repositório é o pacote cliente extraído (com histórico) do monorepo do OmniShape, cujo servidor (Java 21 / Spring Boot) permanece privado. Por isso a demo pública usa o build `demo`, que não depende de servidor.

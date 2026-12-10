@@ -1,0 +1,100 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Real app ↔ real server-java (ROADMAP 2.5): register → login → create → sync on device A,
+ * pull on device B (fresh browser context), round-trip back, logout.
+ * Precondition: `docker compose up -d` (Postgres + server-java on :8080).
+ */
+const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
+const email = `e2e-${Date.now()}@omnishape.test`;
+const pass = `e2e-${randomUUID()}`; // per-run throwaway account on the local stack
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({ request }) => {
+  const health = await request.get(`${API}/actuator/health`).catch(() => null);
+  expect(
+    health?.ok(),
+    `server-java is not reachable at ${API}. Start it with: docker compose up -d`,
+  ).toBeTruthy();
+});
+
+const nodes = (page: Page) => page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
+const seq = (page: Page) => page.getByTestId('sync-seq');
+
+async function signIn(page: Page, mode: 'login' | 'register', user = email, secret = pass) {
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  if (mode === 'register') await page.getByRole('button', { name: 'No account? Create one' }).click();
+  await page.getByPlaceholder('E-mail').fill(user);
+  await page.getByPlaceholder('Password').fill(secret);
+  await page.getByRole('button', { name: mode === 'login' ? 'Sign in' : 'Create account' }).last().click();
+}
+
+async function sync(page: Page) {
+  const before = await seq(page).textContent();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeEnabled();
+  return before;
+}
+
+test('signed out: empty graph, no demo seed, sync disabled', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('signed-out-notice')).toBeVisible();
+  await expect(nodes(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '+ Node' })).toBeDisabled();
+});
+
+test('wrong credentials show the contract error, not a crash', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page, 'login', `nobody-${Date.now()}@omnishape.test`, 'not-the-right-one');
+  await expect(page.getByRole('alert')).toHaveText('Wrong e-mail or password');
+});
+
+test('two devices stay in sync through server-java', async ({ browser }) => {
+  const deviceA = await (await browser.newContext()).newPage();
+  const deviceB = await (await browser.newContext()).newPage();
+  const legacyHeader: string[] = [];
+  for (const p of [deviceA, deviceB]) {
+    p.on('request', (r) => {
+      if (r.headers()['x-user-id'] !== undefined) legacyHeader.push(r.url());
+    });
+  }
+
+  // Device A: register (201) → login → empty personal workspace
+  await deviceA.goto('/');
+  await signIn(deviceA, 'register');
+  await expect(deviceA.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(deviceA.getByTestId('signed-out-notice')).toBeHidden();
+  await expect(nodes(deviceA)).toHaveCount(0);
+
+  // A creates two nodes offline-first, then pushes
+  await deviceA.getByRole('button', { name: '+ Node' }).click();
+  await deviceA.getByRole('button', { name: '+ Node' }).click();
+  await expect(nodes(deviceA)).toHaveCount(2);
+  await sync(deviceA);
+  await expect(seq(deviceA)).not.toHaveText('seq: 0');
+  await expect(deviceA.getByRole('alert')).toHaveCount(0);
+  const titlesA = await nodes(deviceA).allTextContents();
+
+  // Device B: login pulls A's nodes
+  await deviceB.goto('/');
+  await signIn(deviceB, 'login');
+  await expect(nodes(deviceB)).toHaveCount(2);
+  expect((await nodes(deviceB).allTextContents()).sort()).toEqual([...titlesA].sort());
+  await expect(seq(deviceB)).toHaveText((await seq(deviceA).textContent()) ?? '');
+
+  // Round trip: B creates one, A pulls it
+  await deviceB.getByRole('button', { name: '+ Node' }).click();
+  await sync(deviceB);
+  await sync(deviceA);
+  await expect(nodes(deviceA)).toHaveCount(3);
+
+  // Logout returns to the signed-out state and clears the graph
+  await deviceA.getByRole('button', { name: 'Sign out' }).click();
+  await expect(deviceA.getByTestId('signed-out-notice')).toBeVisible();
+  await expect(nodes(deviceA)).toHaveCount(0);
+
+  expect(legacyHeader, 'client must never send X-User-Id (contract 2.0.0)').toEqual([]);
+});

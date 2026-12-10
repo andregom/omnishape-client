@@ -36,11 +36,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
     return true;
   }
 
-  // Session died outside a user action (refresh rejected): fall back to the demo.
+  // Session died outside a user action (refresh rejected): leave the workspace.
   authService.onSessionChange((authenticated) => {
     if (!authenticated && get().status === 'authenticated') {
       set({ status: 'anonymous', user: null, error: 'unauthorized' });
-      void useGraphStore.getState().enterDemo();
+      void useGraphStore.getState().leaveWorkspace();
     }
   });
 
@@ -73,7 +73,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     async logout() {
       set({ status: 'anonymous', user: null, error: null });
       await authService.logout();
-      await useGraphStore.getState().enterDemo();
+      await useGraphStore.getState().leaveWorkspace();
     },
 
     clearError() {

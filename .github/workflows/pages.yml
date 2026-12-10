@@ -30,10 +30,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm test --run
-      - name: Build (base path do Pages)
+      - name: Build da versao demo (base path do Pages)
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
-        run: pnpm build
+        # Vitrine publica: sem login, sem rede, grafo de exemplo em memoria (src/ui/appMode.ts)
+        run: pnpm build:demo
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

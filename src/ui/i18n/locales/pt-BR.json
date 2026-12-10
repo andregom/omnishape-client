@@ -42,7 +42,15 @@
   "sync": {
     "sync": "Sincronizar",
     "syncing": "Sincronizando…",
-    "demo": "demo offline"
+    "demo": "demo"
+  },
+  "a11y": {
+    "nodeList": "Nós do grafo"
+  },
+  "mode": {
+    "demo": "Demo: os dados ficam no seu navegador, nada é enviado a um servidor.",
+    "signedOutTitle": "Seu grafo fica na sua conta",
+    "signedOutBody": "Entre ou crie uma conta (canto superior direito) para carregar e sincronizar seu workspace."
   },
   "errors": {
     "loginRequired": "Entre para sincronizar",

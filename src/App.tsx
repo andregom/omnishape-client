@@ -3,6 +3,9 @@ import { AuthPanel } from './ui/components/AuthPanel';
 import { GraphCanvas } from './ui/components/GraphCanvas';
 import { LanguageSwitcher } from './ui/components/LanguageSwitcher';
 import { LayoutSwitcher } from './ui/components/LayoutSwitcher';
+import { ModeNotice } from './ui/components/ModeNotice';
+import { NodeA11yList } from './ui/components/NodeA11yList';
+import { IS_DEMO } from './ui/appMode';
 import { NodeDetailPanel } from './ui/components/NodeDetailPanel';
 import { SideNav } from './ui/components/SideNav';
 import { SyncPanel } from './ui/components/SyncPanel';
@@ -22,7 +25,7 @@ export default function App() {
         <LayoutSwitcher />
         <div className="ml-auto flex items-center gap-3">
           <SyncPanel />
-          <AuthPanel />
+          {!IS_DEMO && <AuthPanel />}
           <LanguageSwitcher />
         </div>
       </header>
@@ -32,6 +35,8 @@ export default function App() {
         </aside>
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <GraphCanvas />
+          <NodeA11yList />
+          <ModeNotice />
         </main>
         <NodeDetailPanel />
       </div>

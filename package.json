@@ -6,7 +6,10 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "vite",
+    "dev:demo": "vite --mode demo",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo",
+    "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "tauri": "tauri",
@@ -27,6 +30,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.1.0",
     "@tauri-apps/cli": "^2.0.0",
     "@types/node": "^22.0.0",

@@ -42,7 +42,15 @@
   "sync": {
     "sync": "Sync",
     "syncing": "Syncing…",
-    "demo": "offline demo"
+    "demo": "demo"
+  },
+  "a11y": {
+    "nodeList": "Graph nodes"
+  },
+  "mode": {
+    "demo": "Demo: data stays in your browser, nothing is sent to a server.",
+    "signedOutTitle": "Your graph lives in your account",
+    "signedOutBody": "Sign in or create an account (top right) to load and sync your workspace."
   },
   "errors": {
     "loginRequired": "Sign in to sync",
