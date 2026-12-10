@@ -127,7 +127,8 @@ test('dev: a reload keeps the session and the synced graph (ADR-003 D10)', async
   // late in the serial suite (after the WebGL demo specs) that exceeded the 5 s default.
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('signed-out-notice')).toBeHidden();
-  await expect(nodes(page)).toHaveCount(before);
+  // the boot pulls the workspace and seeds root spaces before the list is complete
+  await expect(nodes(page)).toHaveCount(before, { timeout: 20_000 });
   await expect(nodes(page)).toContainText(['Survives reload']);
 
   // Logout must also wipe the stored session: the next reload starts signed out.
