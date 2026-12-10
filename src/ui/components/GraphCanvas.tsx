@@ -7,6 +7,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
+import { labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
 
 // Module-scoped scratch objects reused every frame — Iris Xe 60 FPS invariant:
@@ -238,6 +239,7 @@ function getIconTexture(type: string): THREE.CanvasTexture {
 function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }) {
   const targets = useGraphStore((s) => s.targets);
   const selectedId = useGraphStore((s) => s.selectedId);
+  const labelPlacement = useGraphStore((s) => s.labelPlacement);
   const selectNode = useGraphStore((s) => s.selectNode);
   const linesRef = useRef<THREE.LineSegments>(null!);
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
@@ -250,6 +252,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
   const tiltRef = useRef({ x: 0, y: 0 });
   const tiltSmoothRef = useRef({ x: 0, y: 0 });
+  /** Final per-frame card centre (incl. hover lift) and scale, so labels follow the card. */
+  const cardPosRef = useRef<Float32Array>(new Float32Array(0));
+  const cardScaleRef = useRef<Float32Array>(new Float32Array(0));
   const gl = useThree((s) => s.gl);
   const envMap = useMemo(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
@@ -346,6 +351,10 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     if (hoverAnimRef.current.length !== nodes.length) {
       hoverAnimRef.current = new Float32Array(nodes.length);
     }
+    if (cardScaleRef.current.length !== nodes.length) {
+      cardPosRef.current = new Float32Array(nodes.length * 3);
+      cardScaleRef.current = new Float32Array(nodes.length);
+    }
   }, [nodes, targets]);
 
   useFrame((state, delta) => {
@@ -404,6 +413,12 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           _position.addScaledVector(_delta, HOVER_LIFT * h);
         }
         _matrix.compose(_position, _tiltQuat, _iconScale);
+        if (ni < cardScaleRef.current.length) {
+          cardPosRef.current[ni * 3] = _position.x;
+          cardPosRef.current[ni * 3 + 1] = _position.y;
+          cardPosRef.current[ni * 3 + 2] = _position.z;
+          cardScaleRef.current[ni] = s;
+        }
         mesh.setMatrixAt(inst, _matrix);
         glassMeshRef.current?.setMatrixAt(ni, _matrix);
         backBorderMeshRef.current?.setMatrixAt(ni, _matrix);
@@ -450,10 +465,17 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       lines.geometry.attributes.position.needsUpdate = true;
     }
 
+    // labels: offset along the camera's up vector so "above/below" hold while orbiting
+    _up.setFromMatrixColumn(state.camera.matrixWorld, 1);
+    const cardPos = cardPosRef.current;
+    const cardScale = cardScaleRef.current;
     for (let i = 0; i < nodes.length; i++) {
       const group = labelRefs.current[i];
-      if (!group) continue;
-      group.position.set(pos[i * 3], pos[i * 3 + 1] + 0.78, pos[i * 3 + 2]);
+      if (!group || i >= cardScale.length) continue;
+      const up = labelUpOffset(labelPlacement, (CHIP_W / 2) * cardScale[i]);
+      group.position
+        .set(cardPos[i * 3], cardPos[i * 3 + 1], cardPos[i * 3 + 2])
+        .addScaledVector(_up, up);
     }
   });
 
@@ -641,9 +663,12 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
               outlineWidth={0.015}
               outlineColor="#0b1020"
               outlineOpacity={0.9}
-              anchorY="bottom"
+              anchorY={labelAnchorY(labelPlacement)}
+              renderOrder={10}
             >
               {n.title}
+              {/* always visible: drawn last and never hidden behind cards or glass */}
+              <meshBasicMaterial depthTest={false} depthWrite={false} transparent toneMapped={false} />
             </Text>
           </Billboard>
         </group>

@@ -7,6 +7,7 @@ import { Vec3 } from '../../domain/model/Vec3';
 import { RemoteError } from '../../domain/model/RemoteError';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { IS_DEMO } from '../appMode';
+import { LabelPlacement } from '../labelPlacement';
 import {
   graphRepository,
   isTauri,
@@ -52,6 +53,9 @@ interface GraphState {
   creating: boolean;
   category: string | null;
   pinned: Map<string, Vec3>;
+  /** View preference: where node labels sit relative to the card (ui/labelPlacement.ts). */
+  labelPlacement: LabelPlacement;
+  setLabelPlacement(placement: LabelPlacement): void;
   loadWorkspace(): Promise<void>;
   /** Switch to the authenticated user's workspace (no demo seed; sync enabled). */
   enterWorkspace(workspaceId: string, ownerId: string): Promise<void>;
@@ -127,7 +131,11 @@ export const useGraphStore = create<GraphState>((set, get) => {
     creating: false,
     category: 'personalDevelopment',
     pinned: new Map(),
+    labelPlacement: 'above',
 
+    setLabelPlacement(placement) {
+      set({ labelPlacement: placement });
+    },
     selectNode(id) {
       set({ selectedId: id, creating: false });
     },

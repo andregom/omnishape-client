@@ -27,4 +27,11 @@ describe('graphStore', () => {
     await store.getState().syncNow();
     expect(store.getState().error).toBe('loginRequired');
   });
+
+  it('label placement is a view preference: above by default, switchable', async () => {
+    const store = await freshStore('demo');
+    expect(store.getState().labelPlacement).toBe('above');
+    store.getState().setLabelPlacement('below');
+    expect(store.getState().labelPlacement).toBe('below');
+  });
 });
