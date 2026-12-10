@@ -111,13 +111,6 @@ function strokePath(ctx: CanvasRenderingContext2D, type: string) {
   ctx.stroke();
 }
 
-/**
- * Rest pose: every card is turned slightly (seen a bit from above and from the right), so its
- * thickness is always visible, like a clipboard on a desk. Camera-relative, so it reads the
- * same anywhere on screen.
- */
-const REST_TILT_X = 0.15;
-const REST_TILT_Y = -0.2;
 /** Hover feel: extra tilt (rad), hover/selection scale and reflection — kept subtle on purpose. */
 const TILT_MAX = 0.18;
 const HOVER_SCALE = 1.06;
@@ -132,18 +125,25 @@ const SWAY = 0.045;
 const SWAY_SPEED = 0.7;
 const REDUCED_MOTION =
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-/** Strength of the environment reflections on every card (local RoomEnvironment, no network). */
-const ENV_INTENSITY = 0.45;
+/**
+ * Environment reflections (local RoomEnvironment, no HDR download). Passed per material: with
+ * `scene.environment` three ignores `material.envMapIntensity`, and the face must stay dark.
+ */
+const GLASS_ENV = 0.8;
+const FACE_ENV = 0.12;
 
 /**
- * Card body: a thin rounded slab behind the icon face, so a tilted card shows a soft edge.
- * Matches the chip drawn in the texture (120/128 wide, radius 28/128).
+ * Glass card: the icon face at z=0, a copy of its border GLASS_DEPTH behind it, and a
+ * translucent rounded slab filling the gap. Rounded rect matches the chip in the texture
+ * (120/128 wide, radius 28/128). At rest the card faces the camera; depth shows as the
+ * cards turn with the pointer/sway and through perspective.
  */
-const CARD_DEPTH = 0.1;
-const cardBodyGeometry = (() => {
-  const w = 120 / 128;
-  const r = 28 / 128;
-  const h = w / 2;
+const GLASS_DEPTH = 0.12;
+const CHIP_W = 120 / 128;
+const CHIP_R = 28 / 128;
+const glassGeometry = (() => {
+  const h = CHIP_W / 2;
+  const r = CHIP_R;
   const shape = new THREE.Shape();
   shape.moveTo(-h + r, -h);
   shape.lineTo(h - r, -h);
@@ -154,24 +154,35 @@ const cardBodyGeometry = (() => {
   shape.quadraticCurveTo(-h, h, -h, h - r);
   shape.lineTo(-h, -h + r);
   shape.quadraticCurveTo(-h, -h, -h + r, -h);
-  const bevel = 0.02;
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: CARD_DEPTH,
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 3,
-    curveSegments: 10,
+    depth: GLASS_DEPTH - 0.006,
+    bevelEnabled: false,
+    curveSegments: 12,
   });
-  // front (bevel included) just behind the textured face at z=0
-  geo.translate(0, 0, -(CARD_DEPTH + bevel + 0.004));
+  geo.translate(0, 0, -GLASS_DEPTH); // from the back border up to just behind the face
   return geo;
 })();
+const backBorderGeometry = new THREE.PlaneGeometry(1, 1).translate(0, 0, -GLASS_DEPTH);
 
-/** Edge tint per type: the type colour, dimmed so the side reads as material, not as a glow. */
-const _chipColor = new THREE.Color('#0f172a');
-function cardBodyColor(type: string, out: THREE.Color): THREE.Color {
-  return out.set(TYPE_COLORS[type] ?? '#9aa8bf').lerp(_chipColor, 0.4);
+/** White rounded-rect outline, tinted per instance with the type colour. */
+const backBorderTexture = (() => {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(4, 4, 120, 120, 28);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  return tex;
+})();
+
+function typeColor(type: string, out: THREE.Color): THREE.Color {
+  return out.set(TYPE_COLORS[type] ?? '#9aa8bf');
 }
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
@@ -187,12 +198,12 @@ function getIconTexture(type: string): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   // chip backdrop so icons read over the dark scene
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.68)'; // tinted glass: the back border shows through
   ctx.beginPath();
   ctx.roundRect(4, 4, 120, 120, 28);
   ctx.fill();
   ctx.strokeStyle = color;
-  ctx.globalAlpha = 0.55;
+  ctx.globalAlpha = 0.85;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.roundRect(4, 4, 120, 120, 28);
@@ -216,12 +227,23 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
   const labelRefs = useRef<(THREE.Group | null)[]>([]);
   const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
-  const bodyMeshRef = useRef<THREE.InstancedMesh>(null!);
+  const glassMeshRef = useRef<THREE.InstancedMesh>(null!);
+  const backBorderMeshRef = useRef<THREE.InstancedMesh>(null!);
   const hoverLightRef = useRef<THREE.PointLight>(null!);
   const hoveredRef = useRef(-1);
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
   const tiltRef = useRef({ x: 0, y: 0 });
   const parallaxRef = useRef({ x: 0, y: 0 });
+  const gl = useThree((s) => s.gl);
+  const envMap = useMemo(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    const tex = pmrem.fromScene(room, 0.04).texture;
+    room.dispose();
+    pmrem.dispose();
+    return tex;
+  }, [gl]);
+  useEffect(() => () => envMap.dispose(), [envMap]);
   const dragRef = useRef({ index: -1, active: false });
   const cursorFlags = useRef({ hover: false, nodeDrag: false, cameraDrag: false });
   const camera = useThree((s) => s.camera);
@@ -284,13 +306,14 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     [edgeIndex],
   );
 
-  // per-instance slab tint: computed when nodes change, never inside useFrame
+  // per-instance type tint of glass + back border: computed when nodes change, never in useFrame
   useEffect(() => {
-    const body = bodyMeshRef.current;
-    if (!body) return;
     const c = new THREE.Color();
-    nodes.forEach((n, i) => body.setColorAt(i, cardBodyColor(n.type, c)));
-    if (body.instanceColor) body.instanceColor.needsUpdate = true;
+    for (const mesh of [glassMeshRef.current, backBorderMeshRef.current]) {
+      if (!mesh) continue;
+      nodes.forEach((n, i) => mesh.setColorAt(i, typeColor(n.type, c)));
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }, [nodes]);
 
   useEffect(() => {
@@ -356,19 +379,21 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         const h = hoverAnim[ni];
         const sway = REDUCED_MOTION ? 0 : SWAY;
         const angleX =
-          REST_TILT_X - par.y * PARALLAX + sway * Math.sin(time + ni * 1.7) - tiltRef.current.y * TILT_MAX * h;
+          -par.y * PARALLAX + sway * Math.sin(time + ni * 1.7) - tiltRef.current.y * TILT_MAX * h;
         const angleY =
-          REST_TILT_Y + par.x * PARALLAX + sway * Math.cos(time * 0.8 + ni * 2.3) + tiltRef.current.x * TILT_MAX * h;
+          par.x * PARALLAX + sway * Math.cos(time * 0.8 + ni * 2.3) + tiltRef.current.x * TILT_MAX * h;
         _qX.setFromAxisAngle(_xAxis, angleX);
         _qY.setFromAxisAngle(_yAxis, angleY);
         _tiltQuat.copy(_qY).multiply(_qX).premultiply(_camQuat);
         _matrix.compose(_position, _tiltQuat, _iconScale);
         mesh.setMatrixAt(inst, _matrix);
-        bodyMeshRef.current?.setMatrixAt(ni, _matrix);
+        glassMeshRef.current?.setMatrixAt(ni, _matrix);
+        backBorderMeshRef.current?.setMatrixAt(ni, _matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
     }
-    if (bodyMeshRef.current) bodyMeshRef.current.instanceMatrix.needsUpdate = true;
+    if (glassMeshRef.current) glassMeshRef.current.instanceMatrix.needsUpdate = true;
+    if (backBorderMeshRef.current) backBorderMeshRef.current.instanceMatrix.needsUpdate = true;
 
     // reflexo de luz: point light posicionada entre o nó hovered e a câmera,
     // intensidade acompanha o progresso do hover
@@ -414,17 +439,40 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   return (
     <>
       <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
-      {/* card bodies: one instance per node (index = node index), not pickable */}
+      {/* glass cards, one instance per node (index = node index), not pickable.
+          Draw order: back border -> glass fill -> icon face. */}
       <instancedMesh
-        key={`body-${nodes.length}`}
-        ref={bodyMeshRef}
-        args={[cardBodyGeometry, undefined, nodes.length]}
+        key={`border-${nodes.length}`}
+        ref={backBorderMeshRef}
+        args={[backBorderGeometry, undefined, nodes.length]}
         raycast={() => null}
         frustumCulled={false}
+        renderOrder={1}
       >
-        {/* ExtrudeGeometry groups: 0 = front/back caps (dark, hidden behind the face), 1 = sides + bevel */}
-        <meshStandardMaterial attach="material-0" color="#1e293b" roughness={0.6} metalness={0.1} />
-        <meshStandardMaterial attach="material-1" roughness={0.45} metalness={0.25} />
+        <meshBasicMaterial map={backBorderTexture} transparent opacity={0.75} depthWrite={false} toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh
+        key={`glass-${nodes.length}`}
+        ref={glassMeshRef}
+        args={[glassGeometry, undefined, nodes.length]}
+        raycast={() => null}
+        frustumCulled={false}
+        renderOrder={2}
+      >
+        {/* glass: almost no diffuse (dark base x type tint), light comes from specular/clearcoat */}
+        <meshPhysicalMaterial
+          color="#3a4660"
+          transparent
+          opacity={0.3}
+          roughness={0.08}
+          metalness={0}
+          clearcoat={0.5}
+          clearcoatRoughness={0.1}
+          envMap={envMap}
+          envMapIntensity={GLASS_ENV}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
       </instancedMesh>
       {types.map((type) => (
         <instancedMesh
@@ -435,6 +483,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             else typeMeshRefs.current.delete(type);
           }}
           frustumCulled={false}
+          renderOrder={3}
           onPointerOver={(e) => {
             e.stopPropagation();
             const ni = byType.get(type)![e.instanceId ?? -1];
@@ -525,6 +574,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             emissiveIntensity={0.75}
             roughness={0.42}
             metalness={0.15}
+            envMap={envMap}
+            envMapIntensity={FACE_ENV}
             transparent
             alphaTest={0.05}
             depthWrite
@@ -606,26 +657,6 @@ function CameraRig() {
   return null;
 }
 
-/** Image-based lighting built locally (no HDR download: the demo must not hit the network). */
-function SceneEnvironment() {
-  const gl = useThree((s) => s.gl);
-  const scene = useThree((s) => s.scene);
-  useEffect(() => {
-    const pmrem = new THREE.PMREMGenerator(gl);
-    const room = new RoomEnvironment();
-    const env = pmrem.fromScene(room, 0.04).texture;
-    scene.environment = env;
-    scene.environmentIntensity = ENV_INTENSITY;
-    return () => {
-      scene.environment = null;
-      env.dispose();
-      room.dispose();
-      pmrem.dispose();
-    };
-  }, [gl, scene]);
-  return null;
-}
-
 export function GraphCanvas() {
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
@@ -640,7 +671,6 @@ export function GraphCanvas() {
     >
       <color attach="background" args={['#0b1020']} />
       {layout === LayoutKind.CLOUD_3D && <fog attach="fog" args={['#0b1020', 16, 42]} />}
-      <SceneEnvironment />
       <ambientLight intensity={0.55} />
       <directionalLight position={[6, 10, 6]} intensity={1.1} />
       <pointLight position={[-8, -4, -6]} intensity={0.5} color="#4f8ef7" />
