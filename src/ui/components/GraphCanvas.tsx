@@ -7,7 +7,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
-import { computeFocusTransform, FocusTransform } from '../focusTransform';
+import { cloudBounds, computeFocusTransform, FocusTransform, orbitMinDistance } from '../focusTransform';
 import { labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
 
@@ -54,6 +54,7 @@ const TYPE_COLORS: Record<string, string> = {
   KNOWLEDGE: '#b06ff7',
   NOTE: '#f7e15d',
   DOCUMENT: '#6fd7f7',
+  SPACE: '#5eead4',
 };
 
 function strokePath(ctx: CanvasRenderingContext2D, type: string) {
@@ -109,6 +110,21 @@ function strokePath(ctx: CanvasRenderingContext2D, type: string) {
       ctx.lineTo(76, 60);
       ctx.moveTo(52, 72);
       ctx.lineTo(68, 72);
+      break;
+    case 'SPACE':
+      // a cube seen from a corner: a container you can step into
+      ctx.moveTo(64, 32);
+      ctx.lineTo(92, 48);
+      ctx.lineTo(92, 80);
+      ctx.lineTo(64, 96);
+      ctx.lineTo(36, 80);
+      ctx.lineTo(36, 48);
+      ctx.closePath();
+      ctx.moveTo(36, 48);
+      ctx.lineTo(64, 64);
+      ctx.lineTo(92, 48);
+      ctx.moveTo(64, 64);
+      ctx.lineTo(64, 96);
       break;
     case 'NOTE':
     default:
@@ -296,6 +312,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const controls = useThree((s) => s.controls) as {
     enabled: boolean;
     target: THREE.Vector3;
+    minDistance: number;
     update(): void;
     addEventListener(type: string, fn: () => void): void;
     removeEventListener(type: string, fn: () => void): void;
@@ -303,6 +320,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const releaseDraggedNode = useGraphStore((s) => s.releaseDraggedNode);
   const layout = useGraphStore((s) => s.layout);
   const focusRequest = useGraphStore((s) => s.focusRequest);
+  const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
+  const enterSpace = useGraphStore((s) => s.enterSpace);
   /**
    * The whole cloud (cards, edges, labels, hover light). Focusing moves and turns this group;
    * the camera never moves. Node positions inside it stay in layout space, so strategies,
@@ -310,32 +329,42 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
    */
   const cloudRef = useRef<THREE.Group>(null!);
   const focusGoal = useMemo<FocusTransform>(
-    () => ({ position: new THREE.Vector3(), rotation: new THREE.Quaternion(), focusPoint: new THREE.Vector3() }),
+    () => ({
+      position: new THREE.Vector3(),
+      rotation: new THREE.Quaternion(),
+      focusPoint: new THREE.Vector3(),
+      pivot: new THREE.Vector3(),
+    }),
     [],
   );
   const handledFocusRef = useRef(0);
   const reducedMotion = useMemo(prefersReducedMotion, []);
 
-  // a new layout or node count re-frames the camera (CameraRig): the cloud drops its focus
+  // a new layout, space or node count re-frames the camera (CameraRig): the cloud drops its focus.
+  // 3D cloud: the orbit/zoom never takes the camera inside the cloud's bounding sphere.
   useEffect(() => {
     focusGoal.position.set(0, 0, 0);
     focusGoal.rotation.identity();
     cloudRef.current?.position.set(0, 0, 0);
     cloudRef.current?.quaternion.identity();
-  }, [layout, nodes.length, focusGoal]);
+    if (controls) {
+      const radius = cloudBounds([...useGraphStore.getState().targets.values()], _centroid);
+      controls.minDistance = layout === LayoutKind.CLOUD_3D ? orbitMinDistance(radius) : 0;
+    }
+  }, [layout, nodes.length, currentSpaceId, focusGoal, controls]);
 
   // every selection (any caller of selectNode) brings that node in front of the camera
   useEffect(() => {
     if (focusRequest === handledFocusRef.current) return;
     handledFocusRef.current = focusRequest;
-    const { selectedId: id, targets: layoutTargets } = useGraphStore.getState();
+    const { focusId: id, targets: layoutTargets } = useGraphStore.getState();
     const target = id ? layoutTargets.get(id) : undefined;
     const cloud = cloudRef.current;
     if (!target || !cloud || layoutTargets.size === 0) return;
     _focusNode.set(target.x, target.y, target.z);
-    _centroid.set(0, 0, 0);
-    layoutTargets.forEach((t) => _centroid.add(_hit.set(t.x, t.y, t.z)));
-    _centroid.divideScalar(layoutTargets.size);
+    const points = [...layoutTargets.values()];
+    const radius = cloudBounds(points, _centroid);
+    const rotate = layout === LayoutKind.CLOUD_3D;
     camera.getWorldDirection(_camDir);
     computeFocusTransform(
       {
@@ -345,13 +374,16 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         currentRotation: cloud.quaternion,
         cameraPosition: camera.position,
         cameraDirection: _camDir,
-        rotate: layout === LayoutKind.CLOUD_3D,
+        points,
+        rotate,
       },
       focusGoal,
     );
-    // orbit/zoom now pivot on the focused node; it sits on the view axis, so nothing jumps
+    // the new pivot lies on the view axis (behind the node in 3D), so the camera does not jump;
+    // the camera is never locked to the node: orbit, pan and zoom stay free
     if (controls) {
-      controls.target.copy(focusGoal.focusPoint);
+      controls.target.copy(focusGoal.pivot);
+      controls.minDistance = rotate ? orbitMinDistance(radius) : 0;
       controls.update();
     }
     if (reducedMotion) {
@@ -717,6 +749,12 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni !== undefined) selectNode(nodes[ni].id);
           }}
+          onDoubleClick={(e) => {
+            // double click on a space steps into it (its panel has the same "Open space" button)
+            e.stopPropagation();
+            const ni = byType.get(type)![e.instanceId ?? -1];
+            if (ni !== undefined && nodes[ni].type === 'SPACE') enterSpace(nodes[ni].id);
+          }}
           onPointerDown={(e) => {
             e.stopPropagation();
             const ni = byType.get(type)![e.instanceId ?? -1];
@@ -850,10 +888,11 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   );
 }
 
-/** Frames the camera on the layout's bounding box when layout or node count changes. */
+/** Frames the camera on the layout's bounding box when the layout, space or node count changes. */
 function CameraRig() {
   const layout = useGraphStore((s) => s.layout);
-  const nodeCount = useGraphStore((s) => s.nodes.length);
+  const nodeCount = useGraphStore((s) => s.visibleNodes.length);
+  const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update(): void } | null;
 
@@ -887,13 +926,13 @@ function CameraRig() {
       controls.target.set(cx, cy, cz);
       controls.update();
     }
-  }, [layout, nodeCount, camera, controls]);
+  }, [layout, nodeCount, currentSpaceId, camera, controls]);
 
   return null;
 }
 
 export function GraphCanvas() {
-  const nodes = useGraphStore((s) => s.nodes);
+  const nodes = useGraphStore((s) => s.visibleNodes);
   const edges = useGraphStore((s) => s.edges);
   const layout = useGraphStore((s) => s.layout);
   const selectNode = useGraphStore((s) => s.selectNode);

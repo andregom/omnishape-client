@@ -15,7 +15,7 @@ export function SyncPanel() {
   return (
     <div className="flex shrink-0 items-center gap-2 text-xs text-slate-400 sm:gap-3">
       <button
-        onClick={openCreate}
+        onClick={() => openCreate()}
         disabled={signedOut}
         className="rounded bg-slate-700/60 px-2 py-1 font-medium text-slate-300 hover:bg-slate-600 disabled:opacity-50 sm:px-3"
       >

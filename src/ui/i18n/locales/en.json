@@ -6,7 +6,13 @@
     "health": "Health",
     "exercises": "Exercises",
     "homeAndChores": "Home and Chores",
-    "dayToDayLife": "Day to Day Life"
+    "dayToDayLife": "Day to Day Life",
+    "root": "Home",
+    "spaces": "Spaces",
+    "presets": "Create here",
+    "breadcrumbs": "Current space",
+    "expand": "Expand {{space}}",
+    "collapse": "Collapse {{space}}"
   },
   "language": {
     "label": "Language",
@@ -36,7 +42,13 @@
     "saved": "Saved",
     "developer": "Developer",
     "today": "Today",
-    "now": "Now"
+    "now": "Now",
+    "kind": "Kind",
+    "openSpace": "Open space",
+    "spaceItems_one": "{{count}} item inside",
+    "spaceItems_other": "{{count}} items inside",
+    "createIn": "Will be created in {{space}}",
+    "newFromPreset": "New: {{label}}"
   },
   "nodeType": {
     "TASK": "Task",
@@ -44,7 +56,8 @@
     "EVENT": "Event",
     "KNOWLEDGE": "Knowledge",
     "NOTE": "Note",
-    "DOCUMENT": "Document"
+    "DOCUMENT": "Document",
+    "SPACE": "Space"
   },
   "field": {
     "dueDate": "Due date",
@@ -57,7 +70,17 @@
     "startDate": "Start date",
     "startTime": "Start time",
     "endDate": "End date",
-    "endTime": "End time"
+    "endTime": "End time",
+    "authors": "Authors",
+    "year": "Year",
+    "isbn": "ISBN",
+    "venue": "Journal / venue",
+    "doi": "DOI",
+    "sampleSize": "Sample size",
+    "studiesIncluded": "Studies included",
+    "participants": "Participants",
+    "checklist": "Items",
+    "quoteSource": "Source"
   },
   "fieldError": {
     "required": "Required",
@@ -108,5 +131,73 @@
     "conflict": "Conflict, try again",
     "internal": "Server error, try again later",
     "unknown": "Unexpected error"
+  },
+  "kind": {
+    "todo": "To-do",
+    "checklist": "Checklist",
+    "done": "Done",
+    "appointment": "Appointment",
+    "meeting": "Meeting",
+    "class": "Class / session",
+    "general": "General",
+    "book": "Book",
+    "article": "Article",
+    "academic": {
+      "article": "Academic paper",
+      "survey": "Opinion survey",
+      "systematicReview": "Systematic review"
+    },
+    "person": "Person / author",
+    "text": "Text",
+    "quote": "Quote",
+    "handwriting": "Handwriting",
+    "image": "Image",
+    "link": "Link",
+    "file": "File",
+    "area": "Area",
+    "project": "Project",
+    "program": "Program"
+  },
+  "checklist": {
+    "add": "Add",
+    "placeholder": "New item, Enter to add",
+    "remove": "Remove {{item}}",
+    "itemText": "Item",
+    "progress": "{{done}} of {{total}} done"
+  },
+  "preset": {
+    "goal": "Goal",
+    "course": "Course",
+    "reflection": "Reflection",
+    "task": "Task",
+    "meeting": "Meeting",
+    "document": "Document",
+    "project": "Project",
+    "book": "Book",
+    "article": "Article",
+    "academicWork": "Academic paper",
+    "quote": "Quote",
+    "author": "Author",
+    "appointment": "Appointment",
+    "medication": "Medication",
+    "workout": "Workout",
+    "routine": "Workout routine",
+    "shoppingList": "Shopping list",
+    "chore": "Chore",
+    "program": "Program",
+    "reminder": "Reminder",
+    "commitment": "Commitment",
+    "note": "Note",
+    "space": "Subspace"
+  },
+  "demo": {
+    "book": "Clean Architecture",
+    "program": "Cleaning",
+    "shoppingList": "Shopping list",
+    "items": {
+      "detergent": "Detergent",
+      "sponges": "Sponges",
+      "trashBags": "Trash bags"
+    }
   }
 }

@@ -6,7 +6,13 @@
     "health": "Saúde",
     "exercises": "Exercícios",
     "homeAndChores": "Casa e Tarefas Domésticas",
-    "dayToDayLife": "Vida Cotidiana"
+    "dayToDayLife": "Vida Cotidiana",
+    "root": "Início",
+    "spaces": "Espaços",
+    "presets": "Criar aqui",
+    "breadcrumbs": "Espaço atual",
+    "expand": "Expandir {{space}}",
+    "collapse": "Recolher {{space}}"
   },
   "language": {
     "label": "Idioma",
@@ -36,7 +42,13 @@
     "saved": "Salvo",
     "developer": "Desenvolvedor",
     "today": "Hoje",
-    "now": "Agora"
+    "now": "Agora",
+    "kind": "Subtipo",
+    "openSpace": "Abrir espaço",
+    "spaceItems_one": "{{count}} item dentro",
+    "spaceItems_other": "{{count}} itens dentro",
+    "createIn": "Será criado em {{space}}",
+    "newFromPreset": "Novo: {{label}}"
   },
   "nodeType": {
     "TASK": "Tarefa",
@@ -44,7 +56,8 @@
     "EVENT": "Evento",
     "KNOWLEDGE": "Conhecimento",
     "NOTE": "Nota",
-    "DOCUMENT": "Documento"
+    "DOCUMENT": "Documento",
+    "SPACE": "Espaço"
   },
   "field": {
     "dueDate": "Prazo",
@@ -57,7 +70,17 @@
     "startDate": "Data de início",
     "startTime": "Hora de início",
     "endDate": "Data de fim",
-    "endTime": "Hora de fim"
+    "endTime": "Hora de fim",
+    "authors": "Autores",
+    "year": "Ano",
+    "isbn": "ISBN",
+    "venue": "Revista / evento",
+    "doi": "DOI",
+    "sampleSize": "Tamanho da amostra",
+    "studiesIncluded": "Estudos incluídos",
+    "participants": "Participantes",
+    "checklist": "Itens",
+    "quoteSource": "Fonte"
   },
   "fieldError": {
     "required": "Obrigatório",
@@ -108,5 +131,73 @@
     "conflict": "Conflito, tente de novo",
     "internal": "Erro no servidor, tente mais tarde",
     "unknown": "Erro inesperado"
+  },
+  "kind": {
+    "todo": "Afazer",
+    "checklist": "Lista",
+    "done": "Concluída",
+    "appointment": "Compromisso",
+    "meeting": "Reunião",
+    "class": "Aula / sessão",
+    "general": "Geral",
+    "book": "Livro",
+    "article": "Artigo",
+    "academic": {
+      "article": "Artigo acadêmico",
+      "survey": "Pesquisa de opinião",
+      "systematicReview": "Revisão sistemática"
+    },
+    "person": "Pessoa / autor",
+    "text": "Texto",
+    "quote": "Citação",
+    "handwriting": "Escrita à mão",
+    "image": "Imagem",
+    "link": "Link",
+    "file": "Arquivo",
+    "area": "Área",
+    "project": "Projeto",
+    "program": "Programa"
+  },
+  "checklist": {
+    "add": "Adicionar",
+    "placeholder": "Novo item, Enter para adicionar",
+    "remove": "Remover {{item}}",
+    "itemText": "Item",
+    "progress": "{{done}} de {{total}} feitos"
+  },
+  "preset": {
+    "goal": "Meta",
+    "course": "Curso",
+    "reflection": "Reflexão",
+    "task": "Tarefa",
+    "meeting": "Reunião",
+    "document": "Documento",
+    "project": "Projeto",
+    "book": "Livro",
+    "article": "Artigo",
+    "academicWork": "Trabalho acadêmico",
+    "quote": "Citação",
+    "author": "Autor",
+    "appointment": "Consulta",
+    "medication": "Medicação",
+    "workout": "Treino",
+    "routine": "Série de treino",
+    "shoppingList": "Lista de compras",
+    "chore": "Afazer",
+    "program": "Programa",
+    "reminder": "Lembrete",
+    "commitment": "Compromisso",
+    "note": "Nota",
+    "space": "Subespaço"
+  },
+  "demo": {
+    "book": "Arquitetura Limpa",
+    "program": "Faxina",
+    "shoppingList": "Lista de compras",
+    "items": {
+      "detergent": "Detergente",
+      "sponges": "Esponjas",
+      "trashBags": "Sacos de lixo"
+    }
   }
 }

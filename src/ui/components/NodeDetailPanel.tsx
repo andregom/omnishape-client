@@ -1,17 +1,23 @@
-import { memo, useMemo, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { memo, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GraphNode } from '../../domain/model/GraphNode';
 import {
+  ChecklistItem,
+  defaultKind,
   FieldError,
   FieldSpec,
-  NODE_TYPE_FIELDS,
+  fieldsFor,
+  isKnownKind,
+  kindOf,
+  NODE_KINDS,
   nowTimeInput,
   parseNodeForm,
   todayInput,
   toFormValues,
 } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
-import { useGraphStore } from '../store/graphStore';
+import { childCount, isSpace } from '../../domain/model/Space';
+import { CreateDraft, useGraphStore } from '../store/graphStore';
 
 /** Same palette as the 3D icons (GraphCanvas TYPE_COLORS). */
 const TYPE_DOT: Record<NodeType, string> = {
@@ -21,6 +27,7 @@ const TYPE_DOT: Record<NodeType, string> = {
   [NodeType.KNOWLEDGE]: 'bg-[#b06ff7]',
   [NodeType.NOTE]: 'bg-[#f7e15d]',
   [NodeType.DOCUMENT]: 'bg-[#6fd7f7]',
+  [NodeType.SPACE]: 'bg-[#5eead4]',
 };
 
 const INPUT_TYPE: Record<FieldSpec['kind'], string> = {
@@ -30,7 +37,96 @@ const INPUT_TYPE: Record<FieldSpec['kind'], string> = {
   time: 'time',
   url: 'url',
   tags: 'text',
+  list: 'text',
 };
+
+/** Translation key of a kind: dots in kind names ("academic.survey") nest in the locale files. */
+const kindLabelKey = (kind: string) => `kind.${kind}`;
+
+/**
+ * Editor of a `list` field (shopping list, steps to finish a task). The form keeps every
+ * value as a string, so the items travel as JSON (NodeFields parses and validates them).
+ */
+function ChecklistEditor({ id, value, onChange }: { id: string; value: string; onChange(value: string): void }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState('');
+  const items = useMemo<ChecklistItem[]>(() => {
+    try {
+      const parsed: unknown = JSON.parse(value || '[]');
+      return Array.isArray(parsed) ? (parsed as ChecklistItem[]) : [];
+    } catch {
+      return [];
+    }
+  }, [value]);
+  const save = (next: ChecklistItem[]) => onChange(JSON.stringify(next));
+  const add = () => {
+    const text = draft.trim();
+    if (!text) return;
+    save([...items, { id: crypto.randomUUID(), text, done: false }]);
+    setDraft('');
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Enter adds the item instead of submitting the whole form
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      add();
+    }
+  };
+  const done = items.filter((i) => i.done).length;
+
+  return (
+    <div className="flex flex-col gap-1">
+      {items.length > 0 && (
+        <span className="text-[11px] text-slate-500">{t('checklist.progress', { done, total: items.length })}</span>
+      )}
+      <ul className="flex flex-col gap-1">
+        {items.map((item) => (
+          <li key={item.id} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={item.done}
+              aria-label={item.text}
+              onChange={() => save(items.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)))}
+              className="h-3.5 w-3.5 shrink-0 accent-sky-500"
+            />
+            <input
+              value={item.text}
+              aria-label={t('checklist.itemText')}
+              onChange={(e) => save(items.map((i) => (i.id === item.id ? { ...i, text: e.target.value } : i)))}
+              className={`${inputClass} py-1 ${item.done ? 'text-slate-500 line-through' : ''}`}
+            />
+            <button
+              type="button"
+              onClick={() => save(items.filter((i) => i.id !== item.id))}
+              aria-label={t('checklist.remove', { item: item.text })}
+              className="shrink-0 rounded px-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+            >
+              ✕
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={t('checklist.placeholder')}
+          className={inputClass}
+          autoComplete="off"
+        />
+        <button
+          type="button"
+          onClick={add}
+          className="shrink-0 rounded px-2 py-1 text-[11px] text-sky-400 hover:bg-sky-500/10 hover:text-sky-300"
+        >
+          {t('checklist.add')}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const inputClass =
   'w-full rounded-md border border-slate-700 bg-slate-950/70 px-2 py-1.5 text-xs text-slate-100 ' +
@@ -121,22 +217,35 @@ function DeveloperDetails({ node }: { node: GraphNode }) {
 }
 
 /**
- * Create/edit form. Mounted with `key` = node id (or "new"), so switching selection
- * resets local state without effects. Field values are kept per key across type
+ * Create/edit form. Mounted with `key` = node id (or "new"/preset), so switching selection
+ * resets local state without effects. Field values are kept per key across type and kind
  * switches: going TASK → EVENT → TASK does not lose what was typed.
  */
-function NodeForm({ node }: { node: GraphNode | null }) {
+function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft | null }) {
   const { t } = useTranslation();
   const createNode = useGraphStore((s) => s.createNode);
   const updateNode = useGraphStore((s) => s.updateNode);
   const closePanel = useGraphStore((s) => s.closePanel);
 
-  const [type, setType] = useState<NodeType | null>(node?.type ?? null);
+  const [type, setType] = useState<NodeType | null>(node?.type ?? draft?.type ?? null);
+  const [kind, setKind] = useState<string | null>(() =>
+    node ? kindOf(node.type, node.metadata) : draft ? (draft.kind ?? defaultKind(draft.type)) : null,
+  );
   const [title, setTitle] = useState(node?.title ?? '');
   const [content, setContent] = useState(node?.contentMarkdown ?? '');
   const [fields, setFields] = useState<Record<string, string>>(() =>
-    node ? toFormValues(node.type, node.metadata) : {},
+    node
+      ? toFormValues(node.type, node.metadata)
+      : draft
+        ? toFormValues(draft.type, draft.metadata, draft.kind ?? defaultKind(draft.type))
+        : {},
   );
+  // kinds offered for the chosen type, plus an unknown kind written by a newer client (kept as is)
+  const kinds = useMemo(() => {
+    if (!type) return [];
+    const known = NODE_KINDS[type].map((k) => k.kind);
+    return kind && !isKnownKind(type, kind) ? [...known, kind] : known;
+  }, [type, kind]);
   const [errors, setErrors] = useState<Readonly<Record<string, FieldError>>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -147,7 +256,8 @@ function NodeForm({ node }: { node: GraphNode | null }) {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!type || saving) return;
-    const result = parseNodeForm({ type, title, contentMarkdown: content, fields }, node?.metadata);
+    const base = node?.metadata ?? draft?.metadata;
+    const result = parseNodeForm({ type, kind: kind ?? undefined, title, contentMarkdown: content, fields }, base);
     if (!result.ok) {
       setErrors(result.errors);
       return;
@@ -189,6 +299,7 @@ function NodeForm({ node }: { node: GraphNode | null }) {
                 checked={type === nt}
                 onChange={() => {
                   setType(nt);
+                  setKind(defaultKind(nt));
                   setErrors({});
                   touch();
                 }}
@@ -204,6 +315,38 @@ function NodeForm({ node }: { node: GraphNode | null }) {
       {/* a disabled fieldset disables every control inside until a type is chosen */}
       <fieldset disabled={!type} className="flex flex-col gap-3">
         {!type && <p className="text-[11px] text-slate-500">{t('detail.chooseTypeHint')}</p>}
+
+        {type && kinds.length > 1 && (
+          <fieldset>
+            <legend className="mb-1.5 text-[11px] uppercase tracking-wide text-slate-500">{t('detail.kind')}</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {kinds.map((k) => (
+                <label
+                  key={k}
+                  className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-sky-500 ${
+                    kind === k
+                      ? 'border-sky-500/70 bg-sky-500/10 text-slate-100'
+                      : 'border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="node-kind"
+                    value={k}
+                    checked={kind === k}
+                    onChange={() => {
+                      setKind(k);
+                      setErrors({});
+                      touch();
+                    }}
+                    className="sr-only"
+                  />
+                  {t(kindLabelKey(k), { defaultValue: k })}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <Field id="node-title" label={t('detail.titleLabel')} error={errorText('title')}>
           <input
@@ -222,12 +365,19 @@ function NodeForm({ node }: { node: GraphNode | null }) {
 
         {type && (
           <div className="grid grid-cols-2 gap-x-2 gap-y-3">
-            {NODE_TYPE_FIELDS[type].map((spec) => {
+            {fieldsFor(type, kind ?? undefined).map((spec) => {
               const id = `node-field-${spec.key}`;
               const setValue = (value: string) => {
                 setFields((prev) => ({ ...prev, [spec.key]: value }));
                 touch();
               };
+              if (spec.kind === 'list') {
+                return (
+                  <Field key={spec.key} id={id} label={t(`field.${spec.key}`)} error={errorText(spec.key)} className="col-span-2">
+                    <ChecklistEditor id={id} value={fields[spec.key] ?? ''} onChange={setValue} />
+                  </Field>
+                );
+              }
               const isPicker = spec.kind === 'date' || spec.kind === 'time';
               const quickFill = isPicker && (
                 <button
@@ -310,16 +460,47 @@ function NodeForm({ node }: { node: GraphNode | null }) {
   );
 }
 
+/** A space's entry point from its panel (the discoverable twin of double-clicking its card). */
+function SpaceActions({ node }: { node: GraphNode }) {
+  const { t } = useTranslation();
+  const nodes = useGraphStore((s) => s.nodes);
+  const enterSpace = useGraphStore((s) => s.enterSpace);
+  const count = useMemo(() => childCount(nodes, node.id), [nodes, node.id]);
+  return (
+    <div className="mb-3 flex items-center justify-between gap-2 rounded-md border border-teal-500/30 bg-teal-500/5 px-3 py-2">
+      <span className="text-[11px] text-slate-400">{t('detail.spaceItems', { count })}</span>
+      <button
+        type="button"
+        onClick={() => enterSpace(node.id)}
+        className="rounded bg-teal-600/80 px-3 py-1 text-xs font-medium text-white hover:bg-teal-500"
+      >
+        {t('detail.openSpace')}
+      </button>
+    </div>
+  );
+}
+
 export const NodeDetailPanel = memo(function NodeDetailPanel() {
   const { t } = useTranslation();
   const selectedId = useGraphStore((s) => s.selectedId);
   const creating = useGraphStore((s) => s.creating);
+  const createDraft = useGraphStore((s) => s.createDraft);
   const nodes = useGraphStore((s) => s.nodes);
+  const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
   const closePanel = useGraphStore((s) => s.closePanel);
 
   const node = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId]);
+  const spaceName = useMemo(
+    () => nodes.find((n) => n.id === currentSpaceId)?.title ?? t('nav.root'),
+    [nodes, currentSpaceId, t],
+  );
 
   if (!node && !creating) return null;
+  const heading = node
+    ? node.title
+    : createDraft?.label
+      ? t('detail.newFromPreset', { label: createDraft.label })
+      : t('detail.newTitle');
 
   return (
     <aside
@@ -327,9 +508,12 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
       aria-label={node ? t('detail.title') : t('detail.newTitle')}
     >
       <div className="mb-3 flex items-start justify-between gap-2">
-        <h2 className="min-w-0 truncate text-sm font-semibold text-slate-100" title={node?.title}>
-          {node ? node.title : t('detail.newTitle')}
-        </h2>
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold text-slate-100" title={heading}>
+            {heading}
+          </h2>
+          {!node && <p className="truncate text-[11px] text-slate-500">{t('detail.createIn', { space: spaceName })}</p>}
+        </div>
         <button
           type="button"
           onClick={closePanel}
@@ -340,7 +524,8 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
         </button>
       </div>
 
-      <NodeForm key={node?.id ?? 'new'} node={node} />
+      {node && isSpace(node) && <SpaceActions node={node} />}
+      <NodeForm key={node?.id ?? `new:${createDraft?.label ?? ''}:${createDraft?.type ?? ''}`} node={node} draft={node ? null : createDraft} />
       {node && <DeveloperDetails node={node} />}
     </aside>
   );

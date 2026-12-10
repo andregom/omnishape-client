@@ -8,6 +8,7 @@ import { NodeA11yList } from './ui/components/NodeA11yList';
 import { IS_DEMO } from './ui/appMode';
 import { NodeDetailPanel } from './ui/components/NodeDetailPanel';
 import { SideNav } from './ui/components/SideNav';
+import { SpaceBreadcrumbs } from './ui/components/SpaceBreadcrumbs';
 import { SyncPanel } from './ui/components/SyncPanel';
 import { useAuthStore } from './ui/store/authStore';
 import { useGraphStore } from './ui/store/graphStore';
@@ -39,6 +40,7 @@ export default function App() {
         </aside>
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <GraphCanvas />
+          <SpaceBreadcrumbs />
           <NodeA11yList />
           <ModeNotice />
         </main>
