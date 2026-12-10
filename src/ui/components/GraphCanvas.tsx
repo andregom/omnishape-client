@@ -129,7 +129,7 @@ const SHEEN_TRAVEL = 1.1;
  * Environment reflections (local RoomEnvironment, no HDR download). Passed per material: with
  * `scene.environment` three ignores `material.envMapIntensity`, and the face must stay dark.
  */
-const GLASS_EDGE_ENV = 0.9;
+const GLASS_EDGE_ENV = 1.2;
 const GLASS_CAP_ENV = 0.25;
 const FACE_ENV = 0.12;
 
@@ -139,9 +139,9 @@ const FACE_ENV = 0.12;
  * (120/128 wide, radius 28/128). At rest the card faces the camera; the depth and the rim
  * reflections open up as the hovered card tilts, and through perspective off-centre.
  */
-const GLASS_DEPTH = 0.2;
+const GLASS_DEPTH = 0.28;
 /** Rounded glass rim: catches the environment and the hover light along the edges. */
-const GLASS_BEVEL = 0.028;
+const GLASS_BEVEL = 0.045;
 const CHIP_W = 120 / 128;
 const CHIP_R = 28 / 128;
 /** Rounded rect with true circular corners — the same geometry canvas `roundRect` draws. */
@@ -470,7 +470,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         frustumCulled={false}
         renderOrder={1}
       >
-        <meshBasicMaterial map={backBorderTexture} transparent opacity={0.45} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={backBorderTexture} transparent opacity={0.7} depthWrite={false} toneMapped={false} />
       </instancedMesh>
       <instancedMesh
         key={`glass-${nodes.length}`}
