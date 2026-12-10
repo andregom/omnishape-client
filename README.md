@@ -57,6 +57,10 @@ pnpm tauri dev      # app desktop (requer OMNISHAPE_DB_KEY no ambiente)
 
 `OMNISHAPE_DB_KEY` é a chave do SQLCipher e é **obrigatória** no app desktop; ela nunca é versionada. `VITE_SYNC_API_URL` aponta o app real para o servidor (padrão `http://localhost:8080`).
 
+Em `pnpm dev` a sessão sobrevive a HMR e F5 (`sessionStorage` da aba); nos builds de produção ela fica só em memória.
+
+O E2E sobe os próprios dev servers (`:1420` app, `:1421` demo) e **falha se a porta já estiver ocupada**, para nunca testar o código de outro checkout. Variáveis: `E2E_API_URL` (servidor), `E2E_APP_PORT` / `E2E_DEMO_PORT` (portas; o CORS do servidor precisa aceitar a porta do app) e `E2E_REUSE_SERVER=1` (reaproveitar um dev server já aberto, de propósito).
+
 ## Sobre este repositório
 
 Este repositório é o pacote cliente extraído (com histórico) do monorepo do OmniShape, cujo servidor (Java 21 / Spring Boot) permanece privado. Por isso a demo pública usa o build `demo`, que não depende de servidor.

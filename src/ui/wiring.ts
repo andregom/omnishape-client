@@ -11,7 +11,9 @@ import { HttpAuthGateway } from '../infra/http/HttpAuthGateway';
 import { HttpSyncGateway } from '../infra/http/HttpSyncGateway';
 import { InMemoryGraphRepository } from '../infra/persistence/InMemoryGraphRepository';
 import { InMemoryOutboxStore } from '../infra/persistence/InMemoryOutboxStore';
+import { DevSessionStore } from '../infra/persistence/DevSessionStore';
 import { InMemorySessionStore } from '../infra/persistence/InMemorySessionStore';
+import { IS_DEMO } from './appMode';
 import { TauriGraphRepository } from '../infra/persistence/TauriGraphRepository';
 import { TauriOutboxStore } from '../infra/persistence/TauriOutboxStore';
 
@@ -40,7 +42,11 @@ const api = new ApiClient(apiBaseUrl, {
   accessToken: () => auth.accessToken(),
   refreshAccessToken: () => auth.refreshAccessToken(),
 });
-auth = new AuthService(new HttpAuthGateway(api), new InMemorySessionStore());
+// D7: memory-only in production. D10: in `vite` dev, survive HMR/F5 via sessionStorage.
+// `import.meta.env.DEV` is a build-time constant, so production bundles drop DevSessionStore.
+const sessionStore =
+  import.meta.env.DEV && !IS_DEMO ? new DevSessionStore() : new InMemorySessionStore();
+auth = new AuthService(new HttpAuthGateway(api), sessionStore);
 
 export const authService = auth;
 export const morphLayout = new MorphLayout(createLayoutStrategies());

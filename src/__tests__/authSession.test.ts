@@ -10,6 +10,7 @@ import { RemoteError } from '../domain/model/RemoteError';
 import { IAuthGateway } from '../domain/port/IAuthGateway';
 import { ApiClient } from '../infra/http/ApiClient';
 import { HttpAuthGateway } from '../infra/http/HttpAuthGateway';
+import { DevSessionStore } from '../infra/persistence/DevSessionStore';
 import { InMemorySessionStore } from '../infra/persistence/InMemorySessionStore';
 
 const NOW = 1_700_000_000_000;
@@ -193,6 +194,106 @@ function scriptedFetch(responses: Response[]) {
 
 const json = (status: number, body: unknown, type = 'application/json') =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': type } });
+
+describe('AuthService.restore (boot)', () => {
+  it('no stored session → null, no network call', async () => {
+    const { auth, gateway } = setup();
+    let meCalls = 0;
+    gateway.currentUser = async () => {
+      meCalls++;
+      return PROFILE;
+    };
+    expect(await auth.restore()).toBeNull();
+    expect(meCalls).toBe(0);
+  });
+
+  it('valid stored session → profile, and listeners hear "authenticated"', async () => {
+    const { auth, store } = setup();
+    await store.save({ accessToken: 'access-9', refreshToken: 'refresh-9', refreshAt: NOW + 60_000 }); // fixture. verify:allow-secret
+    const events: boolean[] = [];
+    auth.onSessionChange((a) => events.push(a));
+    expect((await auth.restore())?.email).toBe(PROFILE.email);
+    expect(events).toEqual([true]);
+  });
+
+  it('server rejects the stored session (401) → cleared, null', async () => {
+    const { auth, gateway, store } = setup();
+    await store.save({ accessToken: 'stale', refreshToken: 'stale', refreshAt: NOW + 60_000 }); // fixture. verify:allow-secret
+    gateway.currentUser = async () => {
+      throw new RemoteError('unauthorized', 401, 'expired');
+    };
+    expect(await auth.restore()).toBeNull();
+    expect(await store.load()).toBeNull();
+  });
+
+  it('server unreachable → rethrows and KEEPS the session for the next attempt', async () => {
+    const { auth, gateway, store } = setup();
+    await store.save({ accessToken: 'a', refreshToken: 'r', refreshAt: NOW + 60_000 }); // fixture. verify:allow-secret
+    gateway.currentUser = async () => {
+      throw new RemoteError('network', 0, 'offline');
+    };
+    await expect(auth.restore()).rejects.toMatchObject({ code: 'network' });
+    expect(await store.load()).not.toBeNull();
+  });
+
+  it('concurrent restores (StrictMode double effect) share ONE /auth/me', async () => {
+    const { auth, gateway, store } = setup();
+    await store.save({ accessToken: 'a', refreshToken: 'r', refreshAt: NOW + 60_000 }); // fixture. verify:allow-secret
+    let meCalls = 0;
+    gateway.currentUser = async () => {
+      meCalls++;
+      return PROFILE;
+    };
+    await Promise.all([auth.restore(), auth.restore()]);
+    expect(meCalls).toBe(1);
+  });
+});
+
+describe('DevSessionStore', () => {
+  function fakeStorage() {
+    const data = new Map<string, string>();
+    return {
+      data,
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    };
+  }
+
+  it('round-trips a session and clears it', async () => {
+    const storage = fakeStorage();
+    const store = new DevSessionStore(storage);
+    const session = { accessToken: 'a', refreshToken: 'r', refreshAt: 123 }; // fixture. verify:allow-secret
+    await store.save(session);
+    expect(await new DevSessionStore(storage).load()).toEqual(session); // survives a "reload"
+    await store.clear();
+    expect(await store.load()).toBeNull();
+  });
+
+  it('junk or malformed content reads as no session', async () => {
+    const storage = fakeStorage();
+    storage.data.set('omnishape.dev.session', '{not json');
+    expect(await new DevSessionStore(storage).load()).toBeNull();
+    storage.data.set('omnishape.dev.session', JSON.stringify({ accessToken: 1 }));
+    expect(await new DevSessionStore(storage).load()).toBeNull();
+  });
+
+  it('a throwing storage (privacy mode) never breaks the app', async () => {
+    const boom = () => {
+      throw new Error('SecurityError');
+    };
+    const store = new DevSessionStore({ getItem: boom, setItem: boom, removeItem: boom });
+    await expect(store.save({ accessToken: 'a', refreshToken: 'r', refreshAt: 1 })).resolves.toBeUndefined(); // fixture. verify:allow-secret
+    await expect(store.load()).resolves.toBeNull();
+    await expect(store.clear()).resolves.toBeUndefined();
+  });
+
+  it('without sessionStorage (node/SSR) behaves as an empty store', async () => {
+    const store = new DevSessionStore(null);
+    await store.save({ accessToken: 'a', refreshToken: 'r', refreshAt: 1 }); // fixture. verify:allow-secret
+    expect(await store.load()).toBeNull();
+  });
+});
 
 describe('ApiClient', () => {
   function client(responses: Response[], initialJwt = 'access-0') {

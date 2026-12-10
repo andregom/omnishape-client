@@ -23,6 +23,7 @@ export type SessionListener = (authenticated: boolean) => void;
  */
 export class AuthService implements IAccessTokenProvider {
   private inflightRefresh: Promise<Session | null> | null = null;
+  private inflightRestore: Promise<UserProfileResponse | null> | null = null;
   private readonly listeners = new Set<SessionListener>();
 
   constructor(
@@ -55,6 +56,36 @@ export class AuthService implements IAccessTokenProvider {
 
   currentUser(): Promise<UserProfileResponse> {
     return this.gateway.currentUser();
+  }
+
+  /**
+   * Resume a stored session at boot (ADR-003 D10; reused by ROADMAP 2.4 with a keychain store).
+   * Single-flight: React StrictMode runs the boot effect twice, and both must share ONE
+   * /auth/me (which may refresh — and the refresh value is one-time use).
+   * - no stored session → null
+   * - server rejects it (401, after the automatic refresh attempt) → cleared, null
+   * - network failure → rethrown; the session is kept for the next attempt
+   */
+  restore(): Promise<UserProfileResponse | null> {
+    this.inflightRestore ??= this.doRestore().finally(() => {
+      this.inflightRestore = null;
+    });
+    return this.inflightRestore;
+  }
+
+  private async doRestore(): Promise<UserProfileResponse | null> {
+    if (!(await this.store.load())) return null;
+    try {
+      const profile = await this.gateway.currentUser();
+      this.emit(true);
+      return profile;
+    } catch (e) {
+      if (e instanceof RemoteError && e.status === 401) {
+        await this.store.clear();
+        return null;
+      }
+      throw e;
+    }
   }
 
   /**

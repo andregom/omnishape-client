@@ -9,14 +9,18 @@ import { IS_DEMO } from './ui/appMode';
 import { NodeDetailPanel } from './ui/components/NodeDetailPanel';
 import { SideNav } from './ui/components/SideNav';
 import { SyncPanel } from './ui/components/SyncPanel';
+import { useAuthStore } from './ui/store/authStore';
 import { useGraphStore } from './ui/store/graphStore';
 
 export default function App() {
   const loadWorkspace = useGraphStore((s) => s.loadWorkspace);
+  const restoreSession = useAuthStore((s) => s.restoreSession);
 
   useEffect(() => {
     void loadWorkspace();
-  }, [loadWorkspace]);
+    // Real app only: resume a stored session (dev keeps it across HMR/F5, ADR-003 D10).
+    if (!IS_DEMO) void restoreSession();
+  }, [loadWorkspace, restoreSession]);
 
   return (
     <div className="flex h-dvh flex-col bg-slate-950 text-slate-100">

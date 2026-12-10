@@ -107,3 +107,30 @@ test('two devices stay in sync through server-java', async ({ browser }) => {
 
   expect(legacyHeader, 'client must never send X-User-Id (contract 2.0.0)').toEqual([]);
 });
+
+test('dev: a reload keeps the session and the synced graph (ADR-003 D10)', async ({ page }) => {
+  // Self-contained account. The E2E serves the client with `vite` (dev), so the session
+  // store is DevSessionStore (sessionStorage) — production builds keep it in memory only.
+  const user = `e2e-reload-${Date.now()}@omnishape.test`;
+  await page.goto('/');
+  await signIn(page, 'register', user);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await createNode(page, 'Survives reload');
+  await sync(page);
+  const before = await nodes(page).count();
+  expect(before).toBeGreaterThan(0);
+
+  await page.reload();
+  // After a reload the dev server re-serves every module and the boot does /auth/me + pull;
+  // late in the serial suite (after the WebGL demo specs) that exceeded the 5 s default.
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('signed-out-notice')).toBeHidden();
+  await expect(nodes(page)).toHaveCount(before);
+  await expect(nodes(page)).toContainText(['Survives reload']);
+
+  // Logout must also wipe the stored session: the next reload starts signed out.
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.reload();
+  await expect(page.getByTestId('signed-out-notice')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
