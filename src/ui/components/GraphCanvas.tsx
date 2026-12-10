@@ -470,7 +470,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         frustumCulled={false}
         renderOrder={1}
       >
-        <meshBasicMaterial map={backBorderTexture} transparent opacity={0.75} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial map={backBorderTexture} transparent opacity={0.45} depthWrite={false} toneMapped={false} />
       </instancedMesh>
       <instancedMesh
         key={`glass-${nodes.length}`}
@@ -486,25 +486,26 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           attach="material-0"
           color="#3a4660"
           transparent
-          opacity={0.22}
+          opacity={0.12}
           roughness={0.06}
           metalness={0}
           envMap={envMap}
           envMapIntensity={GLASS_CAP_ENV}
           depthWrite={false}
         />
+        {/* rim: additive, near-black base — it only ADDS its reflections, never covers what is
+            behind, so the edge reads as clear glass instead of a solid band */}
         <meshPhysicalMaterial
           attach="material-1"
-          color="#55627d"
-          transparent
-          opacity={0.5}
-          roughness={0.04}
+          color="#0a0f1c"
+          roughness={0.05}
           metalness={0.1}
           clearcoat={1}
           clearcoatRoughness={0.04}
-          specularIntensity={1}
           envMap={envMap}
           envMapIntensity={GLASS_EDGE_ENV}
+          blending={THREE.AdditiveBlending}
+          transparent
           side={THREE.DoubleSide}
           depthWrite={false}
         />
