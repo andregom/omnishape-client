@@ -110,8 +110,15 @@ function strokePath(ctx: CanvasRenderingContext2D, type: string) {
   ctx.stroke();
 }
 
-/** Hover feel: max tilt (rad), hover/selection scale and reflection — kept subtle on purpose. */
-const TILT_MAX = 0.14;
+/**
+ * Rest pose: every card is turned slightly (seen a bit from above and from the right), so its
+ * thickness is always visible, like a clipboard on a desk. Camera-relative, so it reads the
+ * same anywhere on screen.
+ */
+const REST_TILT_X = 0.15;
+const REST_TILT_Y = -0.2;
+/** Hover feel: extra tilt (rad), hover/selection scale and reflection — kept subtle on purpose. */
+const TILT_MAX = 0.1;
 const HOVER_SCALE = 1.06;
 const SELECTED_SCALE = 1.06;
 const HOVER_LIGHT = 0.9;
@@ -120,7 +127,7 @@ const HOVER_LIGHT = 0.9;
  * Card body: a thin rounded slab behind the icon face, so a tilted card shows a soft edge.
  * Matches the chip drawn in the texture (120/128 wide, radius 28/128).
  */
-const CARD_DEPTH = 0.045;
+const CARD_DEPTH = 0.1;
 const cardBodyGeometry = (() => {
   const w = 120 / 128;
   const r = 28 / 128;
@@ -135,7 +142,7 @@ const cardBodyGeometry = (() => {
   shape.quadraticCurveTo(-h, h, -h, h - r);
   shape.lineTo(-h, -h + r);
   shape.quadraticCurveTo(-h, -h, -h + r, -h);
-  const bevel = 0.012;
+  const bevel = 0.02;
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: CARD_DEPTH,
     bevelEnabled: true,
@@ -149,10 +156,10 @@ const cardBodyGeometry = (() => {
   return geo;
 })();
 
-/** Slab tint per type: mostly the dark chip colour with a hint of the type colour on the edge. */
+/** Edge tint per type: the type colour, dimmed so the side reads as material, not as a glow. */
 const _chipColor = new THREE.Color('#0f172a');
 function cardBodyColor(type: string, out: THREE.Color): THREE.Color {
-  return out.set(TYPE_COLORS[type] ?? '#9aa8bf').lerp(_chipColor, 0.72);
+  return out.set(TYPE_COLORS[type] ?? '#9aa8bf').lerp(_chipColor, 0.4);
 }
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
@@ -328,8 +335,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         // 3D tilt: inclina o card nos eixos locais X/Y conforme a posição do
         // ponteiro sobre ele, esmaecido pelo progresso de hover
         const h = hoverAnim[ni];
-        const angleX = -tiltRef.current.y * TILT_MAX * h;
-        const angleY = tiltRef.current.x * TILT_MAX * h;
+        const angleX = REST_TILT_X - tiltRef.current.y * TILT_MAX * h;
+        const angleY = REST_TILT_Y + tiltRef.current.x * TILT_MAX * h;
         _qX.setFromAxisAngle(_xAxis, angleX);
         _qY.setFromAxisAngle(_yAxis, angleY);
         _tiltQuat.copy(_qY).multiply(_qX).premultiply(_camQuat);
@@ -393,7 +400,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         raycast={() => null}
         frustumCulled={false}
       >
-        <meshStandardMaterial roughness={0.55} metalness={0.2} />
+        {/* ExtrudeGeometry groups: 0 = front/back caps (dark, hidden behind the face), 1 = sides + bevel */}
+        <meshStandardMaterial attach="material-0" color="#1e293b" roughness={0.6} metalness={0.1} />
+        <meshStandardMaterial attach="material-1" roughness={0.45} metalness={0.25} />
       </instancedMesh>
       {types.map((type) => (
         <instancedMesh
