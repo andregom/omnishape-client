@@ -144,27 +144,35 @@ const GLASS_DEPTH = 0.2;
 const GLASS_BEVEL = 0.028;
 const CHIP_W = 120 / 128;
 const CHIP_R = 28 / 128;
-const glassGeometry = (() => {
-  const h = CHIP_W / 2;
-  const r = CHIP_R;
+/** Rounded rect with true circular corners — the same geometry canvas `roundRect` draws. */
+function roundedRectShape(half: number, radius: number): THREE.Shape {
   const shape = new THREE.Shape();
-  shape.moveTo(-h + r, -h);
-  shape.lineTo(h - r, -h);
-  shape.quadraticCurveTo(h, -h, h, -h + r);
-  shape.lineTo(h, h - r);
-  shape.quadraticCurveTo(h, h, h - r, h);
-  shape.lineTo(-h + r, h);
-  shape.quadraticCurveTo(-h, h, -h, h - r);
-  shape.lineTo(-h, -h + r);
-  shape.quadraticCurveTo(-h, -h, -h + r, -h);
+  const e = half - radius;
+  shape.moveTo(-e, -half);
+  shape.lineTo(e, -half);
+  shape.absarc(e, -e, radius, -Math.PI / 2, 0, false);
+  shape.lineTo(half, e);
+  shape.absarc(e, e, radius, 0, Math.PI / 2, false);
+  shape.lineTo(-e, half);
+  shape.absarc(-e, e, radius, Math.PI / 2, Math.PI, false);
+  shape.lineTo(-half, -e);
+  shape.absarc(-e, -e, radius, Math.PI, Math.PI * 1.5, false);
+  return shape;
+}
+
+const glassGeometry = (() => {
+  // The bevel grows the outline by bevelSize; inset half-size AND radius by the same amount so
+  // the outer offset curve lands exactly on the face border: same radius, parallel everywhere.
+  const bevelSize = GLASS_BEVEL * 0.6;
+  const shape = roundedRectShape(CHIP_W / 2 - bevelSize, CHIP_R - bevelSize);
   const inner = GLASS_DEPTH - 2 * GLASS_BEVEL - 0.006;
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: inner,
     bevelEnabled: true,
     bevelThickness: GLASS_BEVEL,
-    bevelSize: GLASS_BEVEL * 0.6,
+    bevelSize,
     bevelSegments: 5,
-    curveSegments: 14,
+    curveSegments: 16,
   });
   // bevel adds GLASS_BEVEL on both ends: span [-GLASS_DEPTH, -0.006], just behind the face
   geo.translate(0, 0, -GLASS_DEPTH + GLASS_BEVEL);
