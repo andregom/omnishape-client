@@ -16,10 +16,8 @@ const _target = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const _camQuat = new THREE.Quaternion();
 const _tiltQuat = new THREE.Quaternion();
-const _qX = new THREE.Quaternion();
-const _qY = new THREE.Quaternion();
-const _xAxis = new THREE.Vector3(1, 0, 0);
-const _yAxis = new THREE.Vector3(0, 1, 0);
+const _tiltAxis = new THREE.Vector3();
+const _localTilt = new THREE.Quaternion();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const _delta = new THREE.Vector3();
@@ -111,34 +109,39 @@ function strokePath(ctx: CanvasRenderingContext2D, type: string) {
   ctx.stroke();
 }
 
-/** Hover feel: extra tilt (rad), hover/selection scale and reflection — kept subtle on purpose. */
-const TILT_MAX = 0.18;
-const HOVER_SCALE = 1.06;
-const SELECTED_SCALE = 1.06;
-const HOVER_LIGHT = 2.2;
 /**
- * Life: every card turns slightly toward the pointer (parallax, rad at the screen edge) and
- * sways gently on its own phase, so the lights and reflections keep moving over the scene.
+ * Hover only — at rest every card is still and faces the camera.
+ * Tilt: the card turns about a single axis perpendicular to the pointer offset, with the angle
+ * capped by the *radial* distance from the centre. Independent X+Y angles used to add up at
+ * the corners (~0.7 rad on the diagonal) and the square read as a rhombus.
  */
-const PARALLAX = 0.14;
-const SWAY = 0.045;
-const SWAY_SPEED = 0.7;
-const REDUCED_MOTION =
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const TILT_MAX = 0.32;
+/** Smoothing rate of the tilt following the pointer (higher = snappier). */
+const TILT_FOLLOW = 9;
+const HOVER_SCALE = 1.1;
+const SELECTED_SCALE = 1.06;
+/** Hovered card comes toward the camera a little (world units). */
+const HOVER_LIFT = 0.35;
+const HOVER_LIGHT = 2.2;
+/** How far the hover highlight slides across the card with the pointer (world units). */
+const SHEEN_TRAVEL = 1.1;
 /**
  * Environment reflections (local RoomEnvironment, no HDR download). Passed per material: with
  * `scene.environment` three ignores `material.envMapIntensity`, and the face must stay dark.
  */
-const GLASS_ENV = 0.8;
+const GLASS_EDGE_ENV = 2.2;
+const GLASS_CAP_ENV = 0.25;
 const FACE_ENV = 0.12;
 
 /**
  * Glass card: the icon face at z=0, a copy of its border GLASS_DEPTH behind it, and a
  * translucent rounded slab filling the gap. Rounded rect matches the chip in the texture
- * (120/128 wide, radius 28/128). At rest the card faces the camera; depth shows as the
- * cards turn with the pointer/sway and through perspective.
+ * (120/128 wide, radius 28/128). At rest the card faces the camera; the depth and the rim
+ * reflections open up as the hovered card tilts, and through perspective off-centre.
  */
-const GLASS_DEPTH = 0.12;
+const GLASS_DEPTH = 0.2;
+/** Rounded glass rim: catches the environment and the hover light along the edges. */
+const GLASS_BEVEL = 0.028;
 const CHIP_W = 120 / 128;
 const CHIP_R = 28 / 128;
 const glassGeometry = (() => {
@@ -154,12 +157,17 @@ const glassGeometry = (() => {
   shape.quadraticCurveTo(-h, h, -h, h - r);
   shape.lineTo(-h, -h + r);
   shape.quadraticCurveTo(-h, -h, -h + r, -h);
+  const inner = GLASS_DEPTH - 2 * GLASS_BEVEL - 0.006;
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: GLASS_DEPTH - 0.006,
-    bevelEnabled: false,
-    curveSegments: 12,
+    depth: inner,
+    bevelEnabled: true,
+    bevelThickness: GLASS_BEVEL,
+    bevelSize: GLASS_BEVEL * 0.6,
+    bevelSegments: 5,
+    curveSegments: 14,
   });
-  geo.translate(0, 0, -GLASS_DEPTH); // from the back border up to just behind the face
+  // bevel adds GLASS_BEVEL on both ends: span [-GLASS_DEPTH, -0.006], just behind the face
+  geo.translate(0, 0, -GLASS_DEPTH + GLASS_BEVEL);
   return geo;
 })();
 const backBorderGeometry = new THREE.PlaneGeometry(1, 1).translate(0, 0, -GLASS_DEPTH);
@@ -233,7 +241,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const hoveredRef = useRef(-1);
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
   const tiltRef = useRef({ x: 0, y: 0 });
-  const parallaxRef = useRef({ x: 0, y: 0 });
+  const tiltSmoothRef = useRef({ x: 0, y: 0 });
   const gl = useThree((s) => s.gl);
   const envMap = useMemo(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
@@ -350,12 +358,16 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     }
 
     _camQuat.copy(state.camera.quaternion);
-    // smoothed pointer parallax shared by all cards (state.pointer is NDC, -1..1)
-    const par = parallaxRef.current;
-    const kp = 1 - Math.exp(-3 * delta);
-    par.x += (state.pointer.x - par.x) * kp;
-    par.y += (state.pointer.y - par.y) * kp;
-    const time = REDUCED_MOTION ? 0 : state.clock.elapsedTime * SWAY_SPEED;
+    // pointer offset on the hovered card (-1..1), eased so the tilt flows instead of jumping
+    const tilt = tiltSmoothRef.current;
+    const kt = 1 - Math.exp(-TILT_FOLLOW * delta);
+    tilt.x += (tiltRef.current.x - tilt.x) * kt;
+    tilt.y += (tiltRef.current.y - tilt.y) * kt;
+    const tiltR = Math.hypot(tilt.x, tilt.y);
+    // radial cap: a corner tilts as much as an edge, never more
+    const tiltAngle = TILT_MAX * Math.min(1, tiltR);
+    if (tiltR > 1e-4) _tiltAxis.set(-tilt.y / tiltR, tilt.x / tiltR, 0);
+    else _tiltAxis.set(1, 0, 0);
     const hoverAnim = hoverAnimRef.current;
     const kh = 1 - Math.exp(-10 * delta);
     const khIn = 1 - Math.exp(-12 * delta);
@@ -374,17 +386,15 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         s *= 1 + (HOVER_SCALE - 1) * hoverAnim[ni];
         if (nodes[ni].id === selectedId) s *= SELECTED_SCALE;
         _iconScale.set(s, s, 1);
-        // 3D tilt: inclina o card nos eixos locais X/Y conforme a posição do
-        // ponteiro sobre ele, esmaecido pelo progresso de hover
+        // hover only: single-axis tilt + small lift toward the camera, both eased by hover progress
         const h = hoverAnim[ni];
-        const sway = REDUCED_MOTION ? 0 : SWAY;
-        const angleX =
-          -par.y * PARALLAX + sway * Math.sin(time + ni * 1.7) - tiltRef.current.y * TILT_MAX * h;
-        const angleY =
-          par.x * PARALLAX + sway * Math.cos(time * 0.8 + ni * 2.3) + tiltRef.current.x * TILT_MAX * h;
-        _qX.setFromAxisAngle(_xAxis, angleX);
-        _qY.setFromAxisAngle(_yAxis, angleY);
-        _tiltQuat.copy(_qY).multiply(_qX).premultiply(_camQuat);
+        _tiltQuat.copy(_camQuat);
+        if (h > 1e-3) {
+          _localTilt.setFromAxisAngle(_tiltAxis, tiltAngle * h);
+          _tiltQuat.multiply(_localTilt);
+          _delta.copy(state.camera.position).sub(_position).normalize();
+          _position.addScaledVector(_delta, HOVER_LIFT * h);
+        }
         _matrix.compose(_position, _tiltQuat, _iconScale);
         mesh.setMatrixAt(inst, _matrix);
         glassMeshRef.current?.setMatrixAt(ni, _matrix);
@@ -404,11 +414,14 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       if (hi >= 0) {
         _position.set(pos[hi * 3], pos[hi * 3 + 1], pos[hi * 3 + 2]);
         _delta.copy(state.camera.position).sub(_position).normalize();
-        light.position.set(
-          _position.x + _delta.x * 2.6,
-          _position.y + _delta.y * 2.6 + 0.7,
-          _position.z + _delta.z * 2.6,
-        );
+        _right.setFromMatrixColumn(state.camera.matrixWorld, 0);
+        _up.setFromMatrixColumn(state.camera.matrixWorld, 1);
+        // the highlight slides opposite to the pointer, like a light fixed above a tilting glass
+        light.position
+          .copy(_position)
+          .addScaledVector(_delta, 2.6)
+          .addScaledVector(_right, -tilt.x * SHEEN_TRAVEL)
+          .addScaledVector(_up, 0.7 - tilt.y * SHEEN_TRAVEL);
         targetI = HOVER_LIGHT * (hoverAnim[hi] ?? 0);
       }
       light.intensity += (targetI - light.intensity) * kh;
@@ -459,17 +472,31 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         frustumCulled={false}
         renderOrder={2}
       >
-        {/* glass: almost no diffuse (dark base x type tint), light comes from specular/clearcoat */}
+        {/* glass: almost no diffuse (dark base x type tint), light comes from reflections.
+            ExtrudeGeometry groups: 0 = flat caps (faint, keeps the icon dark), 1 = sides + rounded rim */}
         <meshPhysicalMaterial
+          attach="material-0"
           color="#3a4660"
           transparent
-          opacity={0.3}
-          roughness={0.08}
+          opacity={0.22}
+          roughness={0.06}
           metalness={0}
-          clearcoat={0.5}
-          clearcoatRoughness={0.1}
           envMap={envMap}
-          envMapIntensity={GLASS_ENV}
+          envMapIntensity={GLASS_CAP_ENV}
+          depthWrite={false}
+        />
+        <meshPhysicalMaterial
+          attach="material-1"
+          color="#55627d"
+          transparent
+          opacity={0.5}
+          roughness={0.04}
+          metalness={0.1}
+          clearcoat={1}
+          clearcoatRoughness={0.04}
+          specularIntensity={1}
+          envMap={envMap}
+          envMapIntensity={GLASS_EDGE_ENV}
           side={THREE.DoubleSide}
           depthWrite={false}
         />
