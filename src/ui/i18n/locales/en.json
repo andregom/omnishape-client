@@ -25,5 +25,38 @@
     "updatedAt": "Updated at",
     "empty": "Select a node to see its details",
     "editHint": "Editing will be available in a future version"
+  },
+  "auth": {
+    "login": "Sign in",
+    "logout": "Sign out",
+    "loginTitle": "Sign in to sync your graph",
+    "registerTitle": "Create an account",
+    "emailLabel": "E-mail",
+    "passwordLabel": "Password",
+    "submitLogin": "Sign in",
+    "submitRegister": "Create account",
+    "switchToRegister": "No account? Create one",
+    "switchToLogin": "Already have an account? Sign in",
+    "pending": "Please wait…"
+  },
+  "sync": {
+    "sync": "Sync",
+    "syncing": "Syncing…",
+    "demo": "offline demo"
+  },
+  "errors": {
+    "loginRequired": "Sign in to sync",
+    "noWorkspace": "Your account has no workspace",
+    "network": "Server unreachable",
+    "unauthorized": "Session expired, sign in again",
+    "invalid-credentials": "Wrong e-mail or password",
+    "invalid-refresh-token": "Session expired, sign in again",
+    "validation": "Check the fields and try again",
+    "email-already-registered": "This e-mail is already registered",
+    "workspace-access-denied": "You cannot access this workspace",
+    "forbidden": "Not allowed",
+    "conflict": "Conflict, try again",
+    "internal": "Server error, try again later",
+    "unknown": "Unexpected error"
   }
 }

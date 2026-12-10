@@ -38,7 +38,7 @@ function setup() {
   const outbox = new InMemoryOutboxStore();
   const gateway = new FakeGateway();
   const clock = new HlcClock('test-node', () => 1_700_000_000_000);
-  const worker = new SyncWorker(repo, outbox, gateway, USER);
+  const worker = new SyncWorker(repo, outbox, gateway);
   const manage = new ManageNode(repo, outbox, clock);
   return { repo, outbox, gateway, worker, manage };
 }
@@ -79,7 +79,7 @@ describe('SyncWorker.pullRemote', () => {
     // remote NEW_HLC (9000ms) < local (1.7e12) → remote must NOT overwrite local
     gateway.pullResponse = {
       nodes: [
-        { ...toNodePayload(local), title: 'remote stale', hlcTimestamp: OLD_HLC, ownerId: 'srv', serverSequence: 5, updatedAt: null },
+        { ...toNodePayload(local), title: 'remote stale', hlcTimestamp: OLD_HLC, ownerId: 'srv', serverSequence: 5 },
       ],
       edges: [],
       maxServerSequence: 5,
@@ -103,7 +103,7 @@ describe('SyncWorker.pullRemote', () => {
     const remoteHlc = '9999999999999-0000-srv';
     gateway.pullResponse = {
       nodes: [
-        { ...toNodePayload(local), title: 'remote wins', hlcTimestamp: remoteHlc, ownerId: 'srv', serverSequence: 42, updatedAt: null },
+        { ...toNodePayload(local), title: 'remote wins', hlcTimestamp: remoteHlc, ownerId: 'srv', serverSequence: 42 },
       ],
       edges: [],
       maxServerSequence: 42,
@@ -125,7 +125,7 @@ describe('SyncWorker.pullRemote', () => {
         id: remoteId, type: NodeType.NOTE, title: 'from server', contentMarkdown: '',
         parentId: null, assigneeId: null, posX: 1, posY: 2, posZ: 3, metadata: {},
         version: 3, hlcTimestamp: NEW_HLC, isDeleted: false,
-        ownerId: 'srv', serverSequence: 9, updatedAt: null,
+        ownerId: 'srv', serverSequence: 9,
       }],
       edges: [],
       maxServerSequence: 9,

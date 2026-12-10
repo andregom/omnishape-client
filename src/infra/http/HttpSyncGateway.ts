@@ -4,49 +4,23 @@ import {
   SyncPushResponse,
 } from '../../domain/model/syncContract';
 import { ISyncGateway } from '../../domain/port/ISyncGateway';
+import { ApiClient } from './ApiClient';
 
 /**
- * HTTP adapter implementing ISyncGateway against
- * contracts/openapi-sync-v1.yaml (server-java, /api/v1/sync).
+ * HTTP adapter implementing ISyncGateway against contracts/openapi-sync-v1.yaml
+ * (tag `sync`). Identity comes from the Bearer JWT attached by ApiClient — the
+ * legacy X-User-Id header no longer exists (contract 2.0.0).
  */
 export class HttpSyncGateway implements ISyncGateway {
-  constructor(
-    private readonly baseUrl: string =
-      (import.meta.env.VITE_SYNC_API_URL as string | undefined) ??
-      'http://localhost:8080',
-  ) {}
+  constructor(private readonly api: ApiClient) {}
 
-  async push(request: SyncPushRequest, userId: string): Promise<SyncPushResponse> {
-    const response = await fetch(`${this.baseUrl}/api/v1/sync/push`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-User-Id': userId,
-      },
-      body: JSON.stringify(request),
-    });
-    if (!response.ok) {
-      throw new Error(`Sync push failed: HTTP ${response.status}`);
-    }
-    return (await response.json()) as SyncPushResponse;
+  push(request: SyncPushRequest): Promise<SyncPushResponse> {
+    return this.api.post('/api/v1/sync/push', { body: request });
   }
 
-  async pull(
-    workspaceId: string,
-    sinceSequence: number,
-    userId: string,
-  ): Promise<SyncPullResponse> {
-    const params = new URLSearchParams({
-      workspace_id: workspaceId,
-      since_sequence: String(sinceSequence),
+  pull(workspaceId: string, sinceSequence: number): Promise<SyncPullResponse> {
+    return this.api.get('/api/v1/sync/pull', {
+      query: { workspace_id: workspaceId, since_sequence: sinceSequence },
     });
-    const response = await fetch(
-      `${this.baseUrl}/api/v1/sync/pull?${params.toString()}`,
-      { headers: { 'X-User-Id': userId } },
-    );
-    if (!response.ok) {
-      throw new Error(`Sync pull failed: HTTP ${response.status}`);
-    }
-    return (await response.json()) as SyncPullResponse;
   }
 }

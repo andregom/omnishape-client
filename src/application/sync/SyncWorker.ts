@@ -17,7 +17,6 @@ export class SyncWorker {
     private readonly repository: IGraphRepository,
     private readonly outbox: IOutboxStore,
     private readonly gateway: ISyncGateway,
-    private readonly userId: string,
   ) {}
 
   async pushPending(workspaceId: string): Promise<SyncPushResponse> {
@@ -38,14 +37,14 @@ export class SyncWorker {
       .filter((e) => e.kind === 'EDGE')
       .map((e) => e.payload as EdgePayload);
 
-    const response = await this.gateway.push({ workspaceId, nodes, edges }, this.userId);
+    const response = await this.gateway.push({ workspaceId, nodes, edges });
     await this.outbox.markSynced(pending.map((e) => e.id));
     return response;
   }
 
   async pullRemote(workspaceId: string): Promise<SyncPullResponse> {
     const since = await this.repository.getSyncCursor(workspaceId);
-    const response = await this.gateway.pull(workspaceId, since, this.userId);
+    const response = await this.gateway.pull(workspaceId, since);
 
     for (const delta of response.nodes) {
       const current = await this.repository.getNode(workspaceId, delta.id);

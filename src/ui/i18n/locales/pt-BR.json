@@ -25,5 +25,38 @@
     "updatedAt": "Atualizado em",
     "empty": "Selecione um nó para ver seus detalhes",
     "editHint": "A edição estará disponível em versão futura"
+  },
+  "auth": {
+    "login": "Entrar",
+    "logout": "Sair",
+    "loginTitle": "Entre para sincronizar seu grafo",
+    "registerTitle": "Criar conta",
+    "emailLabel": "E-mail",
+    "passwordLabel": "Senha",
+    "submitLogin": "Entrar",
+    "submitRegister": "Criar conta",
+    "switchToRegister": "Não tem conta? Crie uma",
+    "switchToLogin": "Já tem conta? Entre",
+    "pending": "Aguarde…"
+  },
+  "sync": {
+    "sync": "Sincronizar",
+    "syncing": "Sincronizando…",
+    "demo": "demo offline"
+  },
+  "errors": {
+    "loginRequired": "Entre para sincronizar",
+    "noWorkspace": "Sua conta não tem workspace",
+    "network": "Servidor indisponível",
+    "unauthorized": "Sessão expirada, entre novamente",
+    "invalid-credentials": "E-mail ou senha incorretos",
+    "invalid-refresh-token": "Sessão expirada, entre novamente",
+    "validation": "Verifique os campos e tente de novo",
+    "email-already-registered": "Este e-mail já está cadastrado",
+    "workspace-access-denied": "Você não tem acesso a este workspace",
+    "forbidden": "Não permitido",
+    "conflict": "Conflito, tente de novo",
+    "internal": "Erro no servidor, tente mais tarde",
+    "unknown": "Erro inesperado"
   }
 }

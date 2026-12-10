@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "tauri": "tauri",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "gen:api": "openapi-typescript ../../contracts/openapi-sync-v1.yaml -o src/domain/model/generated/openapi.ts --immutable",
+    "gen:api:check": "openapi-typescript ../../contracts/openapi-sync-v1.yaml -o src/domain/model/generated/openapi.ts --immutable --check"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -34,6 +36,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "9.17.0",
     "eslint-plugin-react-hooks": "5.1.0",
+    "openapi-typescript": "^7.13.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.9.0",
     "typescript-eslint": "8.18.2",

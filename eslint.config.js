@@ -3,7 +3,8 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'src-tauri'] },
+  // src/domain/model/generated: tipos gerados de contracts/openapi-sync-v1.yaml (pnpm gen:api)
+  { ignores: ['dist', 'node_modules', 'src-tauri', 'src/domain/model/generated'] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {

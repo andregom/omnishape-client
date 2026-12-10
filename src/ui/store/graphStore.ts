@@ -3,6 +3,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { NodeType } from '../../domain/model/NodeType';
 import { Vec3 } from '../../domain/model/Vec3';
+import { RemoteError } from '../../domain/model/RemoteError';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import {
   graphRepository,
@@ -12,21 +13,31 @@ import {
   syncWorker,
 } from '../wiring';
 
-const SEED_WORKSPACE = '00000000-0000-0000-0000-000000000002';
+/** Offline demo identity (contracts/sql/01_init_and_seed.sql). Used only while logged out. */
+const DEMO_WORKSPACE = '00000000-0000-0000-0000-000000000002';
+const DEMO_OWNER = '00000000-0000-0000-0000-000000000001';
 
 interface GraphState {
   workspaceId: string;
+  ownerId: string;
+  /** Logged out: in-memory demo with seeded nodes; sync disabled (ADR-003 D8). */
+  demo: boolean;
   nodes: GraphNode[];
   edges: GraphEdge[];
   layout: LayoutKind;
   targets: Map<string, Vec3>;
   syncing: boolean;
   lastSequence: number;
+  /** Error code (RemoteErrorCode or 'loginRequired'); the UI translates it. */
   error: string | null;
   selectedId: string | null;
   category: string | null;
   pinned: Map<string, Vec3>;
   loadWorkspace(): Promise<void>;
+  /** Switch to the authenticated user's workspace (no demo seed; sync enabled). */
+  enterWorkspace(workspaceId: string, ownerId: string): Promise<void>;
+  /** Back to the offline demo (logout or expired session). */
+  enterDemo(): Promise<void>;
   morphTo(kind: LayoutKind): void;
   addDemoNode(): Promise<void>;
   syncNow(): Promise<void>;
@@ -36,7 +47,9 @@ interface GraphState {
 }
 
 export const useGraphStore = create<GraphState>((set, get) => ({
-  workspaceId: SEED_WORKSPACE,
+  workspaceId: DEMO_WORKSPACE,
+  ownerId: DEMO_OWNER,
+  demo: true,
   nodes: [],
   edges: [],
   layout: LayoutKind.CLOUD_3D,
@@ -66,9 +79,10 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   },
 
   async loadWorkspace() {
-    const { workspaceId, layout } = get();
+    const { workspaceId, ownerId, layout, demo } = get();
     let nodes = await graphRepository.listNodes(workspaceId);
-    if (nodes.length === 0 && !isTauri) {
+    // Seed only the offline demo: seeding a real workspace would push fake nodes on sync.
+    if (demo && nodes.length === 0 && !isTauri) {
       const seedTypes = [
         NodeType.TASK,
         NodeType.NOTE,
@@ -83,7 +97,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       for (const [i, type] of seedTypes.entries()) {
         await manageNode.create({
           workspaceId,
-          ownerId: '00000000-0000-0000-0000-000000000001',
+          ownerId,
           type,
           title: `${type} demo`,
           metadata: { priority: seedPriorities[i] },
@@ -100,6 +114,24 @@ export const useGraphStore = create<GraphState>((set, get) => ({
     });
   },
 
+  async enterWorkspace(workspaceId, ownerId) {
+    set({ workspaceId, ownerId, demo: false, error: null, selectedId: null, pinned: new Map() });
+    await get().loadWorkspace();
+    await get().syncNow();
+  },
+
+  async enterDemo() {
+    set({
+      workspaceId: DEMO_WORKSPACE,
+      ownerId: DEMO_OWNER,
+      demo: true,
+      error: null,
+      selectedId: null,
+      pinned: new Map(),
+    });
+    await get().loadWorkspace();
+  },
+
   morphTo(kind) {
     const { nodes } = get();
     // layout é autoridade na estrutura: pins manuais são descartados ao morfar
@@ -107,10 +139,10 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   },
 
   async addDemoNode() {
-    const { workspaceId, layout } = get();
+    const { workspaceId, ownerId, layout } = get();
     await manageNode.create({
       workspaceId,
-      ownerId: '00000000-0000-0000-0000-000000000001',
+      ownerId,
       type: NodeType.TASK,
       title: `Task ${Date.now() % 1000}`,
     });
@@ -119,7 +151,11 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   },
 
   async syncNow() {
-    const { workspaceId } = get();
+    const { workspaceId, demo } = get();
+    if (demo) {
+      set({ error: 'loginRequired' });
+      return;
+    }
     set({ syncing: true, error: null });
     try {
       await syncWorker.pushPending(workspaceId);
@@ -133,7 +169,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
         targets: morphLayout.execute(get().layout, nodes),
       });
     } catch (e) {
-      set({ error: e instanceof Error ? e.message : String(e) });
+      set({ error: e instanceof RemoteError ? e.code : 'unknown' });
     } finally {
       set({ syncing: false });
     }
