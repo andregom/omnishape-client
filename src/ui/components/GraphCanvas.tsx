@@ -7,7 +7,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
-import { computeFocusTransform, FocusTransform } from '../focusTransform';
+import { cloudBounds, computeFocusTransform, FocusTransform, orbitMinDistance } from '../focusTransform';
 import { labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
 
@@ -296,6 +296,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const controls = useThree((s) => s.controls) as {
     enabled: boolean;
     target: THREE.Vector3;
+    minDistance: number;
     update(): void;
     addEventListener(type: string, fn: () => void): void;
     removeEventListener(type: string, fn: () => void): void;
@@ -310,19 +311,29 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
    */
   const cloudRef = useRef<THREE.Group>(null!);
   const focusGoal = useMemo<FocusTransform>(
-    () => ({ position: new THREE.Vector3(), rotation: new THREE.Quaternion(), focusPoint: new THREE.Vector3() }),
+    () => ({
+      position: new THREE.Vector3(),
+      rotation: new THREE.Quaternion(),
+      focusPoint: new THREE.Vector3(),
+      pivot: new THREE.Vector3(),
+    }),
     [],
   );
   const handledFocusRef = useRef(0);
   const reducedMotion = useMemo(prefersReducedMotion, []);
 
-  // a new layout or node count re-frames the camera (CameraRig): the cloud drops its focus
+  // a new layout or node count re-frames the camera (CameraRig): the cloud drops its focus.
+  // 3D cloud: the orbit/zoom never takes the camera inside the cloud's bounding sphere.
   useEffect(() => {
     focusGoal.position.set(0, 0, 0);
     focusGoal.rotation.identity();
     cloudRef.current?.position.set(0, 0, 0);
     cloudRef.current?.quaternion.identity();
-  }, [layout, nodes.length, focusGoal]);
+    if (controls) {
+      const radius = cloudBounds([...useGraphStore.getState().targets.values()], _centroid);
+      controls.minDistance = layout === LayoutKind.CLOUD_3D ? orbitMinDistance(radius) : 0;
+    }
+  }, [layout, nodes.length, focusGoal, controls]);
 
   // every selection (any caller of selectNode) brings that node in front of the camera
   useEffect(() => {
@@ -333,9 +344,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     const cloud = cloudRef.current;
     if (!target || !cloud || layoutTargets.size === 0) return;
     _focusNode.set(target.x, target.y, target.z);
-    _centroid.set(0, 0, 0);
-    layoutTargets.forEach((t) => _centroid.add(_hit.set(t.x, t.y, t.z)));
-    _centroid.divideScalar(layoutTargets.size);
+    const points = [...layoutTargets.values()];
+    const radius = cloudBounds(points, _centroid);
+    const rotate = layout === LayoutKind.CLOUD_3D;
     camera.getWorldDirection(_camDir);
     computeFocusTransform(
       {
@@ -345,13 +356,16 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         currentRotation: cloud.quaternion,
         cameraPosition: camera.position,
         cameraDirection: _camDir,
-        rotate: layout === LayoutKind.CLOUD_3D,
+        points,
+        rotate,
       },
       focusGoal,
     );
-    // orbit/zoom now pivot on the focused node; it sits on the view axis, so nothing jumps
+    // the new pivot lies on the view axis (behind the node in 3D), so the camera does not jump;
+    // the camera is never locked to the node: orbit, pan and zoom stay free
     if (controls) {
-      controls.target.copy(focusGoal.focusPoint);
+      controls.target.copy(focusGoal.pivot);
+      controls.minDistance = rotate ? orbitMinDistance(radius) : 0;
       controls.update();
     }
     if (reducedMotion) {
