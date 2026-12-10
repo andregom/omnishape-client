@@ -62,7 +62,7 @@ interface GraphState {
   openCreate(): void;
   /** Closes the side panel (selection or creation). */
   closePanel(): void;
-  /** Persists a validated new node (outbox + HLC) and selects it. */
+  /** Persists a validated new node (outbox + HLC) and closes the panel. */
   createNode(changes: NodeChanges): Promise<void>;
   updateNode(id: string, changes: NodeChanges): Promise<void>;
   syncNow(): Promise<void>;
@@ -187,14 +187,10 @@ export const useGraphStore = create<GraphState>((set, get) => {
 
     async createNode(changes) {
       const { workspaceId, ownerId, layout } = get();
-      const node = await manageNode.create({ workspaceId, ownerId, ...changes });
+      await manageNode.create({ workspaceId, ownerId, ...changes });
       const nodes = await graphRepository.listNodes(workspaceId);
-      set({
-        nodes,
-        targets: morphLayout.execute(layout, nodes),
-        creating: false,
-        selectedId: node.id,
-      });
+      // close the panel: "+ Node" again starts a fresh form (no accidental edit of the new node)
+      set({ nodes, targets: morphLayout.execute(layout, nodes), creating: false, selectedId: null });
     },
 
     async updateNode(id, changes) {

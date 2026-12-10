@@ -25,7 +25,12 @@ test('demo build works offline and never calls the server', async ({ page }) => 
   await page.getByRole('button', { name: 'Today' }).first().click(); // only the start date is required
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(nodes).toHaveCount(9);
-  await expect(page.getByRole('complementary', { name: 'Node details' })).toBeVisible();
+  // creating closes the panel so the next "+ Node" starts a fresh form
+  await expect(page.getByRole('complementary', { name: 'New node' })).toBeHidden();
+  await page.getByRole('button', { name: '+ Node' }).click();
+  await expect(page.getByLabel('Title')).toBeDisabled();
+  await expect(page.getByLabel('Title')).toHaveValue('');
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Kanban' }).click();
 
   expect(apiCalls, 'demo must not call the API').toEqual([]);

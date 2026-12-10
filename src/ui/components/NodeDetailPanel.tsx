@@ -282,29 +282,30 @@ function NodeForm({ node }: { node: GraphNode | null }) {
             className={`${inputClass} resize-y`}
           />
         </Field>
-
-        <div className="flex items-center justify-end gap-2">
-          {saved && (
-            <span role="status" className="mr-auto text-[11px] text-emerald-400">
-              {t('detail.saved')}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={closePanel}
-            className="rounded px-2.5 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-          >
-            {t('detail.cancel')}
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded bg-sky-600/90 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
-          >
-            {node ? t('detail.save') : t('detail.create')}
-          </button>
-        </div>
       </fieldset>
+
+      {/* outside the disabled fieldset: Cancel must work before a type is chosen */}
+      <div className="flex items-center justify-end gap-2">
+        {saved && (
+          <span role="status" className="mr-auto text-[11px] text-emerald-400">
+            {t('detail.saved')}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={closePanel}
+          className="rounded px-2.5 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+        >
+          {t('detail.cancel')}
+        </button>
+        <button
+          type="submit"
+          disabled={saving || !type}
+          className="rounded bg-sky-600/90 px-3 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+        >
+          {node ? t('detail.save') : t('detail.create')}
+        </button>
+      </div>
     </form>
   );
 }
