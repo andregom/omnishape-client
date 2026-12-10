@@ -3,16 +3,20 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { NodeChanges } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
+import { childrenOf, isSpace, SpacePreset, spacePath } from '../../domain/model/Space';
 import { Vec3 } from '../../domain/model/Vec3';
 import { RemoteError } from '../../domain/model/RemoteError';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
+import { rootSpaceId, SpaceLabels } from '../../application/usecase/SeedRootSpaces';
 import { IS_DEMO } from '../appMode';
+import i18n from '../i18n';
 import { LabelPlacement } from '../labelPlacement';
 import {
   graphRepository,
   isTauri,
   manageNode,
   morphLayout,
+  seedRootSpaces,
   syncWorker,
 } from '../wiring';
 
@@ -29,6 +33,12 @@ export type GraphMode = 'demo' | 'signedOut' | 'workspace';
 
 const IDLE_MODE: GraphMode = IS_DEMO ? 'demo' : 'signedOut';
 
+/** Default spaces/presets are stored as data in the language active when they are created. */
+const spaceLabels: SpaceLabels = {
+  space: (key) => i18n.t(`nav.${key}`),
+  preset: (id) => i18n.t(`preset.${id}`),
+};
+
 /**
  * Single-flight per (mode, workspace): overlapping loads (React StrictMode runs effects
  * twice in dev; a logout can land mid-load) would both see an empty demo graph and seed it
@@ -36,12 +46,26 @@ const IDLE_MODE: GraphMode = IS_DEMO ? 'demo' : 'signedOut';
  */
 const inflightLoads = new Map<string, Promise<void>>();
 
+/** What "+ Node" / a preset pre-fills in the new-node form. */
+export interface CreateDraft {
+  readonly type: NodeType;
+  readonly kind?: string;
+  readonly metadata: Readonly<Record<string, unknown>>;
+  /** Preset label, shown as the form title ("New Workout"). */
+  readonly label?: string;
+}
+
 interface GraphState {
   workspaceId: string;
   ownerId: string;
   mode: GraphMode;
+  /** Every node of the workspace (all spaces). */
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /** Space being shown (ADR-004 D3); null = root. */
+  currentSpaceId: string | null;
+  /** Content of the current space: what the canvas lays out and renders. */
+  visibleNodes: GraphNode[];
   layout: LayoutKind;
   targets: Map<string, Vec3>;
   syncing: boolean;
@@ -49,14 +73,16 @@ interface GraphState {
   /** Error code (RemoteErrorCode or 'loginRequired'); the UI translates it. */
   error: string | null;
   selectedId: string | null;
+  /** Node the canvas brings in front of the camera on the next focusRequest. */
+  focusId: string | null;
   /**
-   * Bumped on every node selection, even of the already selected node: the canvas brings
-   * that node to the front of the camera (ui/focusTransform.ts) once per request.
+   * Bumped on every focus request, even of the node already focused: the canvas brings
+   * focusId in front of the camera (ui/focusTransform.ts) once per request.
    */
   focusRequest: number;
   /** Side panel is showing the "new node" form (no node persisted yet). */
   creating: boolean;
-  category: string | null;
+  createDraft: CreateDraft | null;
   pinned: Map<string, Vec3>;
   /** View preference: where node labels sit relative to the card (ui/labelPlacement.ts). */
   labelPlacement: LabelPlacement;
@@ -67,58 +93,111 @@ interface GraphState {
   /** Leave the user's workspace (logout or expired session): back to the idle mode. */
   leaveWorkspace(): Promise<void>;
   morphTo(kind: LayoutKind): void;
-  /** Opens the side panel with an empty node form. */
-  openCreate(): void;
+  /** Opens the side panel with an empty node form, or one pre-filled from a space preset. */
+  openCreate(preset?: SpacePreset): void;
   /** Closes the side panel (selection or creation). */
   closePanel(): void;
-  /** Persists a validated new node (outbox + HLC) and closes the panel. */
+  /** Persists a validated new node in the current space (outbox + HLC) and closes the panel. */
   createNode(changes: NodeChanges): Promise<void>;
   updateNode(id: string, changes: NodeChanges): Promise<void>;
   syncNow(): Promise<void>;
+  /** Selects a node (opens its panel) and brings it in front of the camera. */
   selectNode(id: string | null): void;
-  selectCategory(id: string | null): void;
+  /** Shows a space's content (null = root). Going up focuses the space you came out of. */
+  enterSpace(id: string | null): void;
   releaseDraggedNode(id: string, pos: Vec3): Promise<void>;
 }
 
 export const useGraphStore = create<GraphState>((set, get) => {
+  /** Recomputes what the canvas shows: content of the current space, laid out, pins kept. */
+  function view(nodes: GraphNode[], spaceId: string | null, keepPins: boolean) {
+    // a space deleted elsewhere (sync) or gone with a logout: fall back to the root
+    const space = spaceId !== null ? nodes.find((n) => n.id === spaceId && !n.deleted && isSpace(n)) : undefined;
+    const currentSpaceId = space ? space.id : null;
+    const visibleNodes = childrenOf(nodes, currentSpaceId);
+    const targets = morphLayout.execute(get().layout, visibleNodes);
+    const pinned = keepPins && currentSpaceId === get().currentSpaceId ? get().pinned : new Map<string, Vec3>();
+    for (const [pid, pos] of pinned) if (targets.has(pid)) targets.set(pid, pos);
+    return { nodes, currentSpaceId, visibleNodes, targets, pinned };
+  }
+
+  /** Demo build only: sample graph spread over the default spaces, so nesting is visible. */
+  async function seedDemo(workspaceId: string, ownerId: string): Promise<void> {
+    const seedTypes = [
+      NodeType.TASK,
+      NodeType.NOTE,
+      NodeType.EVENT,
+      NodeType.KNOWLEDGE,
+      NodeType.TASK,
+      NodeType.DOCUMENT,
+      NodeType.NOTE,
+      NodeType.TASK,
+    ];
+    const seedPriorities = [5, 1, 4, 2, 3, 1, 2, 5];
+    for (const [i, type] of seedTypes.entries()) {
+      await manageNode.create({
+        workspaceId,
+        ownerId,
+        type,
+        title: `${type} demo`,
+        metadata: { priority: seedPriorities[i] },
+      });
+    }
+    await seedRootSpaces.execute(workspaceId, ownerId, spaceLabels);
+    const readings = rootSpaceId(workspaceId, 'readings');
+    const home = rootSpaceId(workspaceId, 'homeAndChores');
+    await manageNode.create({
+      workspaceId,
+      ownerId,
+      parentId: readings,
+      type: NodeType.KNOWLEDGE,
+      title: i18n.t('demo.book'),
+      metadata: { kind: 'book', authors: ['Robert C. Martin'], year: 2017 },
+    });
+    const program = await manageNode.create({
+      workspaceId,
+      ownerId,
+      parentId: home,
+      type: NodeType.SPACE,
+      title: i18n.t('demo.program'),
+      metadata: { kind: 'program' },
+    });
+    await manageNode.create({
+      workspaceId,
+      ownerId,
+      parentId: program.id,
+      type: NodeType.TASK,
+      title: i18n.t('demo.shoppingList'),
+      metadata: {
+        kind: 'checklist',
+        priority: 3,
+        checklist: ['detergent', 'sponges', 'trashBags'].map((item, n) => ({
+          id: `item-${n}`,
+          text: i18n.t(`demo.items.${item}`),
+          done: n === 0,
+        })),
+      },
+    });
+  }
+
   async function loadOnce(): Promise<void> {
-    const { workspaceId, ownerId, layout, mode } = get();
+    const { workspaceId, ownerId, mode } = get();
     if (mode === 'signedOut') {
-      set({ nodes: [], edges: [], targets: new Map(), lastSequence: 0 });
+      set({ edges: [], lastSequence: 0, ...view([], null, false) });
       return;
     }
     let nodes = await graphRepository.listNodes(workspaceId);
     // Seed only the demo build: seeding a real workspace would push fake nodes on sync.
+    // (Real workspaces get their default spaces after the first pull: enterWorkspace.)
     if (mode === 'demo' && nodes.length === 0 && !isTauri) {
-      const seedTypes = [
-        NodeType.TASK,
-        NodeType.NOTE,
-        NodeType.EVENT,
-        NodeType.KNOWLEDGE,
-        NodeType.TASK,
-        NodeType.DOCUMENT,
-        NodeType.NOTE,
-        NodeType.TASK,
-      ];
-      const seedPriorities = [5, 1, 4, 2, 3, 1, 2, 5];
-      for (const [i, type] of seedTypes.entries()) {
-        await manageNode.create({
-          workspaceId,
-          ownerId,
-          type,
-          title: `${type} demo`,
-          metadata: { priority: seedPriorities[i] },
-        });
-      }
+      await seedDemo(workspaceId, ownerId);
       nodes = await graphRepository.listNodes(workspaceId);
     }
     const edges = await graphRepository.listEdges(workspaceId);
-    set({
-      nodes,
-      edges,
-      targets: morphLayout.execute(layout, nodes),
-      lastSequence: await graphRepository.getSyncCursor(workspaceId),
-    });
+    const lastSequence = await graphRepository.getSyncCursor(workspaceId);
+    // view() reads the current space: compute it only after the last await, or a space the
+    // user entered while this load was in flight would be overwritten by a stale one
+    set({ edges, lastSequence, ...view(nodes, get().currentSpaceId, false) });
   }
 
   return {
@@ -127,15 +206,18 @@ export const useGraphStore = create<GraphState>((set, get) => {
     mode: IDLE_MODE,
     nodes: [],
     edges: [],
+    currentSpaceId: null,
+    visibleNodes: [],
     layout: LayoutKind.CLOUD_3D,
     targets: new Map(),
     syncing: false,
     lastSequence: 0,
     error: null,
     selectedId: null,
+    focusId: null,
     focusRequest: 0,
     creating: false,
-    category: 'personalDevelopment',
+    createDraft: null,
     pinned: new Map(),
     labelPlacement: 'above',
 
@@ -146,17 +228,40 @@ export const useGraphStore = create<GraphState>((set, get) => {
       set((s) => ({
         selectedId: id,
         creating: false,
+        createDraft: null,
+        focusId: id ?? s.focusId,
         focusRequest: id === null ? s.focusRequest : s.focusRequest + 1,
       }));
     },
-    openCreate() {
-      set({ selectedId: null, creating: true });
+    enterSpace(id) {
+      const { nodes, currentSpaceId: from } = get();
+      const next = view(nodes, id, false);
+      if (next.currentSpaceId === from) return;
+      // going up: focus the space we came out of, so the user sees where they were
+      // (the child of the destination on the path we were on; nothing when going down/sideways)
+      const fromPath = spacePath(nodes, from);
+      const at = next.currentSpaceId === null ? -1 : fromPath.findIndex((s) => s.id === next.currentSpaceId);
+      const cameFrom = next.currentSpaceId === null || at >= 0 ? fromPath[at + 1] : undefined;
+      set((s) => ({
+        ...next,
+        selectedId: null,
+        creating: false,
+        createDraft: null,
+        focusId: cameFrom?.id ?? null,
+        focusRequest: cameFrom ? s.focusRequest + 1 : s.focusRequest,
+      }));
+    },
+    openCreate(preset) {
+      set({
+        selectedId: null,
+        creating: true,
+        createDraft: preset
+          ? { type: preset.type, kind: preset.kind, metadata: { ...preset.defaults }, label: preset.label }
+          : null,
+      });
     },
     closePanel() {
-      set({ selectedId: null, creating: false });
-    },
-    selectCategory(id) {
-      set({ category: id });
+      set({ selectedId: null, creating: false, createDraft: null });
     },
 
     async releaseDraggedNode(id, pos) {
@@ -180,9 +285,27 @@ export const useGraphStore = create<GraphState>((set, get) => {
     },
 
     async enterWorkspace(workspaceId, ownerId) {
-      set({ workspaceId, ownerId, mode: 'workspace', error: null, selectedId: null, creating: false, pinned: new Map() });
+      set({
+        workspaceId,
+        ownerId,
+        mode: 'workspace',
+        error: null,
+        selectedId: null,
+        creating: false,
+        createDraft: null,
+        currentSpaceId: null,
+        pinned: new Map(),
+      });
       await get().loadWorkspace();
       await get().syncNow();
+      // default spaces only after a successful pull: another device may have created them
+      // (same deterministic ids) or the user may have reorganised them already
+      if (get().error === null && get().mode === 'workspace') {
+        const created = await seedRootSpaces.execute(workspaceId, ownerId, spaceLabels);
+        if (created.length) {
+          set(view(await graphRepository.listNodes(workspaceId), get().currentSpaceId, true));
+        }
+      }
     },
 
     async leaveWorkspace() {
@@ -193,22 +316,25 @@ export const useGraphStore = create<GraphState>((set, get) => {
         error: null,
         selectedId: null,
         creating: false,
+        createDraft: null,
+        currentSpaceId: null,
         pinned: new Map(),
       });
       await get().loadWorkspace();
     },
     morphTo(kind) {
-      const { nodes } = get();
+      const { visibleNodes } = get();
       // layout é autoridade na estrutura: pins manuais são descartados ao morfar
-      set({ layout: kind, targets: morphLayout.execute(kind, nodes), pinned: new Map() });
+      set({ layout: kind, targets: morphLayout.execute(kind, visibleNodes), pinned: new Map() });
     },
 
     async createNode(changes) {
-      const { workspaceId, ownerId, layout } = get();
-      await manageNode.create({ workspaceId, ownerId, ...changes });
+      const { workspaceId, ownerId, currentSpaceId } = get();
+      // new nodes land in the space being shown
+      await manageNode.create({ workspaceId, ownerId, parentId: currentSpaceId, ...changes });
       const nodes = await graphRepository.listNodes(workspaceId);
       // close the panel: "+ Node" again starts a fresh form (no accidental edit of the new node)
-      set({ nodes, targets: morphLayout.execute(layout, nodes), creating: false, selectedId: null });
+      set({ ...view(nodes, currentSpaceId, true), creating: false, createDraft: null, selectedId: null });
     },
 
     async updateNode(id, changes) {
@@ -217,9 +343,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
       const updated = await manageNode.update(node, changes);
       // keep a manual pin: a type change re-lays the node only on the next morph
       const nodes = get().nodes.map((n) => (n.id === id ? updated : n));
-      const targets = morphLayout.execute(get().layout, nodes);
-      for (const [pid, pos] of get().pinned) targets.set(pid, pos);
-      set({ nodes, targets });
+      set(view(nodes, get().currentSpaceId, true));
     },
 
     async syncNow() {
@@ -234,12 +358,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
         const pull = await syncWorker.pullRemote(workspaceId);
         const nodes = await graphRepository.listNodes(workspaceId);
         const edges = await graphRepository.listEdges(workspaceId);
-        set({
-          nodes,
-          edges,
-          lastSequence: pull.maxServerSequence,
-          targets: morphLayout.execute(get().layout, nodes),
-        });
+        set({ edges, lastSequence: pull.maxServerSequence, ...view(nodes, get().currentSpaceId, true) });
       } catch (e) {
         set({ error: e instanceof RemoteError ? e.code : 'unknown' });
       } finally {

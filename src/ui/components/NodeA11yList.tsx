@@ -8,7 +8,8 @@ import { useGraphStore } from '../store/graphStore';
  */
 export const NodeA11yList = memo(function NodeA11yList() {
   const { t } = useTranslation();
-  const nodes = useGraphStore((s) => s.nodes);
+  // what the canvas shows: the content of the current space
+  const nodes = useGraphStore((s) => s.visibleNodes);
 
   return (
     <ul aria-label={t('a11y.nodeList')} className="sr-only">

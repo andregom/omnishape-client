@@ -293,8 +293,13 @@ export interface components {
             readonly createdAt: string;
             readonly workspaces: readonly components["schemas"]["WorkspaceResponse"][];
         };
-        /** @enum {string} */
-        readonly NodeType: "TASK" | "COMPLETED" | "EVENT" | "KNOWLEDGE" | "NOTE" | "DOCUMENT";
+        /**
+         * @description Behaviour of a node. SPACE (2.1.0, additive) is a container: the nodes whose parentId
+         *     is the space's id are its content, nested spaces included (ADR-004). Open subtypes
+         *     (book, systematic review, checklist...) live in metadata.kind, not in this enum.
+         * @enum {string}
+         */
+        readonly NodeType: "TASK" | "COMPLETED" | "EVENT" | "KNOWLEDGE" | "NOTE" | "DOCUMENT" | "SPACE";
         /** @enum {string} */
         readonly RelationType: "REFERENCE" | "BLOCKS" | "PARENT_CHILD";
         /** @description Client-side node mutation (central_nodes row without server fields). */

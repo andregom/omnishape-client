@@ -20,6 +20,8 @@ test.beforeAll(async ({ request }) => {
   ).toBeTruthy();
 });
 
+/** Default root spaces every workspace starts with (domain/model/spaceCatalog.ts). */
+const ROOT_SPACES = 7;
 const nodes = (page: Page) => page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
 const seq = (page: Page) => page.getByTestId('sync-seq');
 
@@ -71,26 +73,26 @@ test('two devices stay in sync through server-java', async ({ browser }) => {
     });
   }
 
-  // Device A: register (201) → login → empty personal workspace
+  // Device A: register (201) → login → new workspace gets its 7 default spaces (ADR-004)
   await deviceA.goto('/');
   await signIn(deviceA, 'register');
   await expect(deviceA.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await expect(deviceA.getByTestId('signed-out-notice')).toBeHidden();
-  await expect(nodes(deviceA)).toHaveCount(0);
+  await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES);
 
   // A creates two nodes offline-first, then pushes
   await createNode(deviceA, 'A one');
   await createNode(deviceA, 'A two');
-  await expect(nodes(deviceA)).toHaveCount(2);
+  await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES + 2);
   await sync(deviceA);
   await expect(seq(deviceA)).not.toHaveText('seq: 0');
   await expect(deviceA.getByRole('alert')).toHaveCount(0);
   const titlesA = await nodes(deviceA).allTextContents();
 
-  // Device B: login pulls A's nodes
+  // Device B: login pulls A's nodes, spaces included; it must not seed a second set
   await deviceB.goto('/');
   await signIn(deviceB, 'login');
-  await expect(nodes(deviceB)).toHaveCount(2);
+  await expect(nodes(deviceB)).toHaveCount(ROOT_SPACES + 2);
   expect((await nodes(deviceB).allTextContents()).sort()).toEqual([...titlesA].sort());
   await expect(seq(deviceB)).toHaveText((await seq(deviceA).textContent()) ?? '');
 
@@ -98,7 +100,7 @@ test('two devices stay in sync through server-java', async ({ browser }) => {
   await createNode(deviceB, 'From B');
   await sync(deviceB);
   await sync(deviceA);
-  await expect(nodes(deviceA)).toHaveCount(3);
+  await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES + 3);
 
   // Logout returns to the signed-out state and clears the graph
   await deviceA.getByRole('button', { name: 'Sign out' }).click();

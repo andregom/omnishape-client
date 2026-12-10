@@ -9,7 +9,14 @@ import { NodeType } from './NodeType';
  * typed metadata and `toFormValues` does the reverse. Unknown metadata keys (written by
  * other clients or future versions) are preserved on save.
  */
-export type FieldKind = 'text' | 'number' | 'date' | 'time' | 'url' | 'tags';
+export type FieldKind = 'text' | 'number' | 'date' | 'time' | 'url' | 'tags' | 'list';
+
+/** One line of a `list` field (a shopping list, the steps to finish a task). */
+export interface ChecklistItem {
+  readonly id: string;
+  readonly text: string;
+  readonly done: boolean;
+}
 
 export interface FieldSpec {
   readonly key: string;
@@ -41,17 +48,125 @@ export const NODE_TYPE_FIELDS: Readonly<Record<NodeType, readonly FieldSpec[]>> 
   [NodeType.NOTE]: [TAGS],
   [NodeType.KNOWLEDGE]: [{ key: 'sourceUrl', kind: 'url' }, TAGS],
   [NodeType.DOCUMENT]: [{ key: 'url', kind: 'url' }, TAGS],
+  [NodeType.SPACE]: [],
 };
 
-/** Every metadata key owned by some type: dropped when the node switches to a type without it. */
-const SCHEMA_KEYS: ReadonlySet<string> = new Set(
-  Object.values(NODE_TYPE_FIELDS).flatMap((fields) => fields.map((f) => f.key)),
-);
+/**
+ * Polymorphism, second level (ADR-004 D4): `type` is the node's behaviour (closed, in the
+ * contract); `metadata.kind` is an open subtype that adds its own fields on top of the type's.
+ * New kinds need no contract change. The first kind of each type is the default (also what a
+ * node without `metadata.kind` is). A kind this version does not know (written by a newer
+ * client) keeps its value and falls back to the type's fields.
+ */
+export interface KindSpec {
+  readonly kind: string;
+  readonly fields: readonly FieldSpec[];
+}
+
+const AUTHORS: FieldSpec = { key: 'authors', kind: 'tags' };
+const YEAR: FieldSpec = { key: 'year', kind: 'number', min: 1, max: 9999, half: true };
+const VENUE: FieldSpec = { key: 'venue', kind: 'text', half: true };
+const DOI: FieldSpec = { key: 'doi', kind: 'text' };
+const PARTICIPANTS: FieldSpec = { key: 'participants', kind: 'tags' };
+const CHECKLIST: FieldSpec = { key: 'checklist', kind: 'list' };
+
+export const NODE_KINDS: Readonly<Record<NodeType, readonly KindSpec[]>> = {
+  [NodeType.TASK]: [
+    { kind: 'todo', fields: [] },
+    // what it takes to finish the task, inline (heavier steps are child nodes: ADR-004 D5)
+    { kind: 'checklist', fields: [CHECKLIST] },
+  ],
+  [NodeType.COMPLETED]: [{ kind: 'done', fields: [] }],
+  [NodeType.EVENT]: [
+    { kind: 'appointment', fields: [] },
+    { kind: 'meeting', fields: [PARTICIPANTS] },
+    { kind: 'class', fields: [PARTICIPANTS] },
+  ],
+  [NodeType.KNOWLEDGE]: [
+    { kind: 'general', fields: [] },
+    { kind: 'book', fields: [AUTHORS, YEAR, { key: 'isbn', kind: 'text', half: true }] },
+    { kind: 'article', fields: [AUTHORS, YEAR, VENUE] },
+    { kind: 'academic.article', fields: [AUTHORS, YEAR, VENUE, DOI] },
+    { kind: 'academic.survey', fields: [AUTHORS, YEAR, { key: 'sampleSize', kind: 'number', min: 1, half: true }, DOI] },
+    {
+      kind: 'academic.systematicReview',
+      fields: [AUTHORS, YEAR, { key: 'studiesIncluded', kind: 'number', min: 0, half: true }, DOI],
+    },
+    { kind: 'person', fields: [] },
+  ],
+  [NodeType.NOTE]: [
+    { kind: 'text', fields: [] },
+    { kind: 'quote', fields: [{ key: 'quoteSource', kind: 'text' }, AUTHORS] },
+    { kind: 'handwriting', fields: [] },
+    { kind: 'image', fields: [] },
+  ],
+  [NodeType.DOCUMENT]: [
+    { kind: 'link', fields: [] },
+    { kind: 'file', fields: [] },
+  ],
+  [NodeType.SPACE]: [
+    { kind: 'area', fields: [] },
+    { kind: 'project', fields: [{ key: 'dueDate', kind: 'date' }] },
+    // a recurring routine ("Faxina") whose content is its lists and tasks
+    { kind: 'program', fields: [] },
+  ],
+};
+
+export function defaultKind(type: NodeType): string {
+  return NODE_KINDS[type][0].kind;
+}
+
+/** The node's kind: `metadata.kind` when set (even one this version does not know), else the default. */
+export function kindOf(type: NodeType, metadata: Readonly<Record<string, unknown>>): string {
+  return typeof metadata.kind === 'string' && metadata.kind ? metadata.kind : defaultKind(type);
+}
+
+export function isKnownKind(type: NodeType, kind: string): boolean {
+  return NODE_KINDS[type].some((k) => k.kind === kind);
+}
+
+/** Fields shown for a type + kind: the type's own, then the kind's (unknown kind: type only). */
+export function fieldsFor(type: NodeType, kind?: string): readonly FieldSpec[] {
+  const spec = NODE_KINDS[type].find((k) => k.kind === (kind ?? defaultKind(type)));
+  if (!spec) return NODE_TYPE_FIELDS[type];
+  const own = new Set(NODE_TYPE_FIELDS[type].map((f) => f.key));
+  return [...NODE_TYPE_FIELDS[type], ...spec.fields.filter((f) => !own.has(f.key))];
+}
+
+/**
+ * Every metadata key owned by some type or kind (and `kind` itself): dropped when the node
+ * switches to a type/kind without it. Keys nobody owns (e.g. a space's `presets`) are kept.
+ */
+const SCHEMA_KEYS: ReadonlySet<string> = new Set([
+  'kind',
+  ...Object.values(NODE_TYPE_FIELDS).flatMap((fields) => fields.map((f) => f.key)),
+  ...Object.values(NODE_KINDS).flatMap((kinds) => kinds.flatMap((k) => k.fields.map((f) => f.key))),
+]);
+
+/** Done / total of a checklist value (anything malformed counts as empty). */
+export function checklistProgress(value: unknown): { done: number; total: number } {
+  const items = parseChecklist(value);
+  return { done: items.filter((i) => i.done).length, total: items.length };
+}
+
+function parseChecklist(value: unknown): ChecklistItem[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((i): i is Record<string, unknown> => !!i && typeof i === 'object')
+    .map((i, n) => ({
+      id: typeof i.id === 'string' && i.id ? i.id : `item-${n}`,
+      text: typeof i.text === 'string' ? i.text.trim() : '',
+      done: i.done === true,
+    }))
+    .filter((i) => i.text);
+}
 
 export type FieldError = 'required' | 'outOfRange' | 'notANumber' | 'invalidUrl' | 'invalidDate' | 'invalidTime' | 'endBeforeStart';
 
 export interface NodeFormInput {
   readonly type: NodeType;
+  /** Subtype (NODE_KINDS); omitted = the type's default kind. */
+  readonly kind?: string;
   readonly title: string;
   readonly contentMarkdown: string;
   /** Raw input values keyed by FieldSpec.key. */
@@ -93,12 +208,18 @@ function isValidUrl(raw: string): boolean {
 function toFormValue(spec: FieldSpec, value: unknown): string {
   if (value === undefined || value === null) return '';
   if (spec.kind === 'tags') return Array.isArray(value) ? value.join(', ') : String(value);
+  // list editors hold their items as JSON in the (string-only) form state
+  if (spec.kind === 'list') return JSON.stringify(parseChecklist(value));
   return String(value);
 }
 
-export function toFormValues(type: NodeType, metadata: Readonly<Record<string, unknown>>): Record<string, string> {
+export function toFormValues(
+  type: NodeType,
+  metadata: Readonly<Record<string, unknown>>,
+  kind: string = kindOf(type, metadata),
+): Record<string, string> {
   const values: Record<string, string> = {};
-  for (const spec of NODE_TYPE_FIELDS[type]) values[spec.key] = toFormValue(spec, metadata[spec.key]);
+  for (const spec of fieldsFor(type, kind)) values[spec.key] = toFormValue(spec, metadata[spec.key]);
   return values;
 }
 
@@ -127,6 +248,16 @@ function parseField(spec: FieldSpec, raw: string): { value?: unknown; error?: Fi
       const tags = [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))];
       return tags.length ? { value: tags } : {};
     }
+    case 'list': {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        return {};
+      }
+      const items = parseChecklist(raw);
+      return items.length ? { value: items } : spec.required ? { error: 'required' } : {};
+    }
     default:
       return { value: text };
   }
@@ -148,7 +279,10 @@ export function parseNodeForm(
   for (const [key, value] of Object.entries(previous)) {
     if (!SCHEMA_KEYS.has(key)) metadata[key] = value;
   }
-  for (const spec of NODE_TYPE_FIELDS[input.type]) {
+  const kind = input.kind ?? defaultKind(input.type);
+  // the default kind is implicit: nodes created before kinds existed look the same
+  if (kind !== defaultKind(input.type)) metadata.kind = kind;
+  for (const spec of fieldsFor(input.type, kind)) {
     const { value, error } = parseField(spec, input.fields[spec.key] ?? '');
     if (error) errors[spec.key] = error;
     else if (value !== undefined) metadata[spec.key] = value;

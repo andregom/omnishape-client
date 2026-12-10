@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NodeType } from '../domain/model/NodeType';
 
 /** Store modes depend on the build flavor (ui/appMode.ts), so each test imports a fresh module graph. */
 async function freshStore(mode: 'demo' | 'app') {
@@ -16,7 +17,49 @@ describe('graphStore', () => {
     const store = await freshStore('demo');
     await Promise.all([store.getState().loadWorkspace(), store.getState().loadWorkspace()]);
     expect(store.getState().mode).toBe('demo');
-    expect(store.getState().nodes).toHaveLength(8);
+    // 8 sample nodes + 7 default root spaces + a book, a program and its list inside them
+    expect(store.getState().nodes).toHaveLength(18);
+    expect(store.getState().nodes.filter((n) => n.type === 'SPACE')).toHaveLength(8);
+    // the root shows the loose samples and the root spaces, not what is inside them
+    expect(store.getState().visibleNodes).toHaveLength(15);
+  });
+
+  it('spaces: entering shows the content, creating lands inside, going up focuses where you were', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const home = store.getState().nodes.find((n) => n.metadata.catalogKey === 'homeAndChores')!;
+    store.getState().enterSpace(home.id);
+    expect(store.getState().currentSpaceId).toBe(home.id);
+    const program = store.getState().visibleNodes.find((n) => n.type === 'SPACE')!;
+    expect(program.metadata.kind).toBe('program');
+
+    // nested space: its list is its only content
+    store.getState().enterSpace(program.id);
+    expect(store.getState().visibleNodes.map((n) => n.metadata.kind)).toEqual(['checklist']);
+    await store.getState().createNode({ type: NodeType.TASK, title: 'Mop', contentMarkdown: '', metadata: {} });
+    const mop = store.getState().nodes.find((n) => n.title === 'Mop')!;
+    expect(mop.parentId).toBe(program.id);
+    expect(store.getState().visibleNodes).toHaveLength(2);
+
+    // up to the root in one step: the root space we came from is brought into focus, panel closed
+    const before = store.getState().focusRequest;
+    store.getState().enterSpace(null);
+    expect(store.getState().currentSpaceId).toBeNull();
+    expect(store.getState().focusId).toBe(home.id);
+    expect(store.getState().focusRequest).toBe(before + 1);
+    expect(store.getState().selectedId).toBeNull();
+
+    // going down focuses nothing
+    store.getState().enterSpace(home.id);
+    expect(store.getState().focusRequest).toBe(before + 1);
+  });
+
+  it('presets pre-fill the new-node form; plain "+ Node" starts empty', async () => {
+    const store = await freshStore('demo');
+    store.getState().openCreate({ id: 'workout', label: 'Workout', type: NodeType.EVENT, kind: 'class', defaults: { priority: 4 } });
+    expect(store.getState().createDraft).toEqual({ type: 'EVENT', kind: 'class', metadata: { priority: 4 }, label: 'Workout' });
+    store.getState().openCreate();
+    expect(store.getState().createDraft).toBeNull();
   });
 
   it('real app: starts signed out with an empty graph and refuses to sync', async () => {

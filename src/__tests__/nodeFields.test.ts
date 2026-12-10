@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ManageNode } from '../application/usecase/ManageNode';
 import {
+  checklistProgress,
+  defaultKind,
+  fieldsFor,
+  kindOf,
   NODE_TYPE_FIELDS,
   nowTimeInput,
   parseNodeForm,
@@ -117,5 +121,59 @@ describe('ManageNode.update', () => {
     expect(updated.hlcTimestamp > node.hlcTimestamp).toBe(true);
     expect((await repo.listNodes('ws'))[0].contentMarkdown).toBe('body');
     expect(await outbox.pending('ws', 10)).toHaveLength(2);
+  });
+});
+
+describe('node kinds (ADR-004 D4)', () => {
+  it('a kind adds its fields on top of the type fields; the default kind stays implicit', () => {
+    expect(fieldsFor(NodeType.KNOWLEDGE, 'book').map((f) => f.key)).toEqual(['sourceUrl', 'tags', 'authors', 'year', 'isbn']);
+    expect(defaultKind(NodeType.TASK)).toBe('todo');
+    const plain = parseNodeForm({ type: NodeType.TASK, kind: 'todo', title: 'x', contentMarkdown: '', fields: {} });
+    expect(plain.ok && plain.value.metadata).toEqual({});
+  });
+
+  it('book: authors become a list, year a number, kind is stored', () => {
+    const r = parseNodeForm({
+      type: NodeType.KNOWLEDGE,
+      kind: 'book',
+      title: 'Clean Architecture',
+      contentMarkdown: '',
+      fields: { authors: 'Robert C. Martin', year: '2017' },
+    });
+    expect(r.ok && r.value.metadata).toEqual({ kind: 'book', authors: ['Robert C. Martin'], year: 2017 });
+  });
+
+  it('switching kind drops the old kind fields but keeps keys nobody owns', () => {
+    const previous = { kind: 'book', isbn: '123', presets: [{ id: 'p' }] };
+    const r = parseNodeForm({ type: NodeType.KNOWLEDGE, kind: 'person', title: 'Ana', contentMarkdown: '', fields: {} }, previous);
+    expect(r.ok && r.value.metadata).toEqual({ kind: 'person', presets: [{ id: 'p' }] });
+  });
+
+  it('an unknown kind from a newer client is preserved and falls back to the type fields', () => {
+    expect(kindOf(NodeType.NOTE, { kind: 'voiceMemo' })).toBe('voiceMemo');
+    expect(fieldsFor(NodeType.NOTE, 'voiceMemo')).toEqual(fieldsFor(NodeType.NOTE));
+    const r = parseNodeForm({ type: NodeType.NOTE, kind: 'voiceMemo', title: 'x', contentMarkdown: '', fields: {} });
+    expect(r.ok && r.value.metadata.kind).toBe('voiceMemo');
+  });
+
+  it('checklist: blank items dropped, round-trips through the form, progress counted', () => {
+    const items = [
+      { id: 'a', text: 'Detergent', done: true },
+      { id: 'b', text: '  ', done: false },
+      { id: 'c', text: 'Sponges', done: false },
+    ];
+    const r = parseNodeForm({
+      type: NodeType.TASK,
+      kind: 'checklist',
+      title: 'Shopping',
+      contentMarkdown: '',
+      fields: { checklist: JSON.stringify(items) },
+    });
+    expect(r.ok).toBe(true);
+    const metadata = r.ok ? r.value.metadata : {};
+    expect(metadata.checklist).toEqual([items[0], items[2]]);
+    expect(checklistProgress(metadata.checklist)).toEqual({ done: 1, total: 2 });
+    expect(JSON.parse(toFormValues(NodeType.TASK, metadata).checklist)).toEqual([items[0], items[2]]);
+    expect(checklistProgress('nonsense')).toEqual({ done: 0, total: 0 });
   });
 });
