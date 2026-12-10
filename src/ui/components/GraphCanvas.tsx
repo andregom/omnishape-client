@@ -265,7 +265,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     return tex;
   }, [gl]);
   useEffect(() => () => envMap.dispose(), [envMap]);
-  const dragRef = useRef({ index: -1, active: false });
+  const dragRef = useRef({ index: -1, active: false, pointerId: -1 });
   const cursorFlags = useRef({ hover: false, nodeDrag: false, cameraDrag: false });
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as {
@@ -274,6 +274,49 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     removeEventListener(type: string, fn: () => void): void;
   } | null;
   const releaseDraggedNode = useGraphStore((s) => s.releaseDraggedNode);
+
+  /**
+   * Ends a node drag and persists the position. Called from the card's pointerup AND from
+   * window-level pointerup/pointercancel/blur: a touch drag that ends off the card, or a
+   * gesture the browser cancels, never reaches the mesh handler — the drag stayed "active",
+   * the controls stayed disabled and a later mouse fell into the stale drag (no hover, no
+   * click, no drag). Latest closure kept in a ref for the window listeners.
+   */
+  const endDragRef = useRef<(commit: boolean) => void>(() => {});
+  endDragRef.current = (commit) => {
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    dragRef.current = { index: -1, active: false, pointerId: -1 };
+    if (controls) controls.enabled = true;
+    cursorFlags.current.nodeDrag = false;
+    applyCursor();
+    const node = nodes[drag.index];
+    if (!commit || !node) return;
+    const pos = positionsRef.current;
+    void releaseDraggedNode(node.id, {
+      x: pos[drag.index * 3],
+      y: pos[drag.index * 3 + 1],
+      z: pos[drag.index * 3 + 2],
+    });
+  };
+
+  useEffect(() => {
+    const onUp = (e: PointerEvent) => {
+      if (dragRef.current.active && e.pointerId === dragRef.current.pointerId) endDragRef.current(true);
+    };
+    const onCancel = (e: PointerEvent) => {
+      if (dragRef.current.active && e.pointerId === dragRef.current.pointerId) endDragRef.current(true);
+    };
+    const onBlur = () => endDragRef.current(true);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
 
   const applyCursor = () => {
     const f = cursorFlags.current;
@@ -424,6 +467,11 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         backBorderMeshRef.current?.setMatrixAt(ni, _matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
+      // InstancedMesh.raycast culls with a boundingSphere computed ONCE, lazily, on the first
+      // raycast. If that happened mid-animation (e.g. an early touch), cards that later moved
+      // outside it could never be hovered/clicked again. Drop it so the next raycast recomputes
+      // it from the current matrices (cost only when a pointer actually raycasts).
+      mesh.boundingSphere = null;
     }
     if (glassMeshRef.current) glassMeshRef.current.instanceMatrix.needsUpdate = true;
     if (backBorderMeshRef.current) backBorderMeshRef.current.instanceMatrix.needsUpdate = true;
@@ -566,8 +614,10 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             e.stopPropagation();
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni === undefined) return;
+            // a drag left over by another pointer (e.g. an interrupted touch) never blocks a new one
+            if (dragRef.current.active) endDragRef.current(true);
             (e.target as Element).setPointerCapture(e.pointerId);
-            dragRef.current = { index: ni, active: true };
+            dragRef.current = { index: ni, active: true, pointerId: e.pointerId };
             const pos = positionsRef.current;
             camera.getWorldDirection(_normal);
             _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
@@ -582,7 +632,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             applyCursor();
           }}
           onPointerMove={(e) => {
-            if (dragRef.current.active) {
+            if (dragRef.current.active && e.pointerId === dragRef.current.pointerId) {
               e.stopPropagation();
               if (!e.ray.intersectPlane(_plane, _hit)) return;
               const ni = dragRef.current.index;
@@ -607,22 +657,17 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             tiltRef.current.y = Math.max(-1, Math.min(1, _delta.dot(_up) / half));
           }}
           onPointerUp={(e) => {
-            if (!dragRef.current.active) return;
-            e.stopPropagation();
             if ((e.target as Element).hasPointerCapture?.(e.pointerId)) {
               (e.target as Element).releasePointerCapture(e.pointerId);
             }
-            const ni = dragRef.current.index;
-            dragRef.current = { index: -1, active: false };
-            if (controls) controls.enabled = true;
-            cursorFlags.current.nodeDrag = false;
-            applyCursor();
-            const pos = positionsRef.current;
-            void releaseDraggedNode(nodes[ni].id, {
-              x: pos[ni * 3],
-              y: pos[ni * 3 + 1],
-              z: pos[ni * 3 + 2],
-            });
+            // touch has no "pointer out": drop the hover so the card relaxes after the tap
+            if (e.pointerType === 'touch') {
+              hoveredRef.current = -1;
+              cursorFlags.current.hover = false;
+            }
+            if (!dragRef.current.active || e.pointerId !== dragRef.current.pointerId) return;
+            e.stopPropagation();
+            endDragRef.current(true);
           }}
         >
           <planeGeometry args={[1, 1]} />
