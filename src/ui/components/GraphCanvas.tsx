@@ -129,7 +129,7 @@ const SHEEN_TRAVEL = 1.1;
  * Environment reflections (local RoomEnvironment, no HDR download). Passed per material: with
  * `scene.environment` three ignores `material.envMapIntensity`, and the face must stay dark.
  */
-const GLASS_EDGE_ENV = 2.2;
+const GLASS_EDGE_ENV = 0.9;
 const GLASS_CAP_ENV = 0.25;
 const FACE_ENV = 0.12;
 
@@ -494,19 +494,20 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           depthWrite={false}
         />
         {/* rim: additive, near-black base — it only ADDS its reflections, never covers what is
-            behind, so the edge reads as clear glass instead of a solid band */}
+            behind, so the edge reads as clear glass. Front side only: drawing the inner walls
+            too stacked two layers of light and the edge turned into a dense white band. */}
         <meshPhysicalMaterial
           attach="material-1"
           color="#0a0f1c"
           roughness={0.05}
-          metalness={0.1}
-          clearcoat={1}
+          metalness={0}
+          specularIntensity={0.6}
+          clearcoat={0.4}
           clearcoatRoughness={0.04}
           envMap={envMap}
           envMapIntensity={GLASS_EDGE_ENV}
           blending={THREE.AdditiveBlending}
           transparent
-          side={THREE.DoubleSide}
           depthWrite={false}
         />
       </instancedMesh>
