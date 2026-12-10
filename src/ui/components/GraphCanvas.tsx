@@ -7,6 +7,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
+import { computeFocusTransform, FocusTransform } from '../focusTransform';
 import { labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
 
@@ -27,6 +28,19 @@ const _plane = new THREE.Plane();
 const _normal = new THREE.Vector3();
 const _hit = new THREE.Vector3();
 const _grabOffset = new THREE.Vector3();
+/** Camera position / orientation seen from inside the (possibly turned) cloud group. */
+const _camLocal = new THREE.Vector3();
+const _invCloudQuat = new THREE.Quaternion();
+const _focusNode = new THREE.Vector3();
+const _centroid = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+
+/** Rate of the cloud gliding to a focused node (higher = snappier). */
+const FOCUS_FOLLOW = 4;
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
 
 /** Priority-scaled size: priority 1 → ~0.94, priority 5 → 1.5. */
 function priorityScale(node: GraphNode): number {
@@ -281,10 +295,70 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as {
     enabled: boolean;
+    target: THREE.Vector3;
+    update(): void;
     addEventListener(type: string, fn: () => void): void;
     removeEventListener(type: string, fn: () => void): void;
   } | null;
   const releaseDraggedNode = useGraphStore((s) => s.releaseDraggedNode);
+  const layout = useGraphStore((s) => s.layout);
+  const focusRequest = useGraphStore((s) => s.focusRequest);
+  /**
+   * The whole cloud (cards, edges, labels, hover light). Focusing moves and turns this group;
+   * the camera never moves. Node positions inside it stay in layout space, so strategies,
+   * dragging and persistence are unaware of the focus.
+   */
+  const cloudRef = useRef<THREE.Group>(null!);
+  const focusGoal = useMemo<FocusTransform>(
+    () => ({ position: new THREE.Vector3(), rotation: new THREE.Quaternion(), focusPoint: new THREE.Vector3() }),
+    [],
+  );
+  const handledFocusRef = useRef(0);
+  const reducedMotion = useMemo(prefersReducedMotion, []);
+
+  // a new layout or node count re-frames the camera (CameraRig): the cloud drops its focus
+  useEffect(() => {
+    focusGoal.position.set(0, 0, 0);
+    focusGoal.rotation.identity();
+    cloudRef.current?.position.set(0, 0, 0);
+    cloudRef.current?.quaternion.identity();
+  }, [layout, nodes.length, focusGoal]);
+
+  // every selection (any caller of selectNode) brings that node in front of the camera
+  useEffect(() => {
+    if (focusRequest === handledFocusRef.current) return;
+    handledFocusRef.current = focusRequest;
+    const { selectedId: id, targets: layoutTargets } = useGraphStore.getState();
+    const target = id ? layoutTargets.get(id) : undefined;
+    const cloud = cloudRef.current;
+    if (!target || !cloud || layoutTargets.size === 0) return;
+    _focusNode.set(target.x, target.y, target.z);
+    _centroid.set(0, 0, 0);
+    layoutTargets.forEach((t) => _centroid.add(_hit.set(t.x, t.y, t.z)));
+    _centroid.divideScalar(layoutTargets.size);
+    camera.getWorldDirection(_camDir);
+    computeFocusTransform(
+      {
+        node: _focusNode,
+        centroid: _centroid,
+        currentPosition: cloud.position,
+        currentRotation: cloud.quaternion,
+        cameraPosition: camera.position,
+        cameraDirection: _camDir,
+        rotate: layout === LayoutKind.CLOUD_3D,
+      },
+      focusGoal,
+    );
+    // orbit/zoom now pivot on the focused node; it sits on the view axis, so nothing jumps
+    if (controls) {
+      controls.target.copy(focusGoal.focusPoint);
+      controls.update();
+    }
+    if (reducedMotion) {
+      cloud.position.copy(focusGoal.position);
+      cloud.quaternion.copy(focusGoal.rotation);
+    }
+  }, [focusRequest, camera, controls, layout, focusGoal, reducedMotion]);
 
   /**
    * Ends a node drag and persists the position. Called from the card's pointerup AND from
@@ -419,6 +493,20 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     if (pos.length === 0) return;
     const k = 1 - Math.exp(-5 * delta);
 
+    // cloud glides toward the focus transform; everything below works in the cloud's local
+    // (layout) space, so the camera is brought into it once per frame
+    const cloud = cloudRef.current;
+    if (cloud) {
+      const kf = reducedMotion ? 1 : 1 - Math.exp(-FOCUS_FOLLOW * delta);
+      cloud.position.lerp(focusGoal.position, kf);
+      cloud.quaternion.slerp(focusGoal.rotation, kf);
+      _invCloudQuat.copy(cloud.quaternion).invert();
+      _camLocal.copy(state.camera.position).sub(cloud.position).applyQuaternion(_invCloudQuat);
+    } else {
+      _invCloudQuat.identity();
+      _camLocal.copy(state.camera.position);
+    }
+
     for (let i = 0; i < nodes.length; i++) {
       if (i === dragRef.current.index && dragRef.current.active) continue;
       const t = targets.get(nodes[i].id);
@@ -431,7 +519,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       pos[i * 3 + 2] = _position.z;
     }
 
-    _camQuat.copy(state.camera.quaternion);
+    // facing the camera from inside a turned cloud: undo the cloud's rotation first
+    _camQuat.copy(_invCloudQuat).multiply(state.camera.quaternion);
     // pointer offset on the hovered card (-1..1), eased so the tilt flows instead of jumping
     const tilt = tiltSmoothRef.current;
     const kt = 1 - Math.exp(-TILT_FOLLOW * delta);
@@ -466,7 +555,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         if (h > 1e-3) {
           _localTilt.setFromAxisAngle(_tiltAxis, tiltAngle * h);
           _tiltQuat.multiply(_localTilt);
-          _delta.copy(state.camera.position).sub(_position).normalize();
+          _delta.copy(_camLocal).sub(_position).normalize();
           _position.addScaledVector(_delta, HOVER_LIFT * h);
         }
         _matrix.compose(_position, _tiltQuat, _iconScale);
@@ -498,9 +587,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       let targetI = 0;
       if (hi >= 0) {
         _position.set(pos[hi * 3], pos[hi * 3 + 1], pos[hi * 3 + 2]);
-        _delta.copy(state.camera.position).sub(_position).normalize();
-        _right.setFromMatrixColumn(state.camera.matrixWorld, 0);
-        _up.setFromMatrixColumn(state.camera.matrixWorld, 1);
+        _delta.copy(_camLocal).sub(_position).normalize();
+        _right.setFromMatrixColumn(state.camera.matrixWorld, 0).applyQuaternion(_invCloudQuat);
+        _up.setFromMatrixColumn(state.camera.matrixWorld, 1).applyQuaternion(_invCloudQuat);
         // the highlight slides opposite to the pointer, like a light fixed above a tilting glass
         light.position
           .copy(_position)
@@ -528,7 +617,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     }
 
     // labels: offset along the camera's up vector so "above/below" hold while orbiting
-    _up.setFromMatrixColumn(state.camera.matrixWorld, 1);
+    _up.setFromMatrixColumn(state.camera.matrixWorld, 1).applyQuaternion(_invCloudQuat);
     const cardPos = cardPosRef.current;
     const cardScale = cardScaleRef.current;
     for (let i = 0; i < nodes.length; i++) {
@@ -542,7 +631,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   });
 
   return (
-    <>
+    <group ref={cloudRef}>
       <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
       {/* glass cards, one instance per node (index = node index), not pickable.
           Draw order: back border -> glass fill -> icon face. */}
@@ -646,7 +735,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             };
             const pos = positionsRef.current;
             camera.getWorldDirection(_normal);
+            // drag plane and grab offset live in world space (the ray's); positions are local
             _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
+            cloudRef.current?.localToWorld(_position);
             _plane.setFromNormalAndCoplanarPoint(_normal, _position);
             if (e.ray.intersectPlane(_plane, _hit)) {
               _grabOffset.copy(_position).sub(_hit);
@@ -671,15 +762,18 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
               if (!e.ray.intersectPlane(_plane, _hit)) return;
               const ni = dragRef.current.index;
               const pos = positionsRef.current;
-              pos[ni * 3] = _hit.x + _grabOffset.x;
-              pos[ni * 3 + 1] = _hit.y + _grabOffset.y;
-              pos[ni * 3 + 2] = _hit.z + _grabOffset.z;
+              _hit.add(_grabOffset);
+              cloudRef.current?.worldToLocal(_hit);
+              pos[ni * 3] = _hit.x;
+              pos[ni * 3 + 1] = _hit.y;
+              pos[ni * 3 + 2] = _hit.z;
               return;
             }
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni === undefined) return;
             const pos = positionsRef.current;
             _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
+            cloudRef.current?.localToWorld(_position);
             camera.getWorldDirection(_normal);
             _plane.setFromNormalAndCoplanarPoint(_normal, _position);
             if (!e.ray.intersectPlane(_plane, _hit)) return;
@@ -752,7 +846,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           </Billboard>
         </group>
       ))}
-    </>
+    </group>
   );
 }
 

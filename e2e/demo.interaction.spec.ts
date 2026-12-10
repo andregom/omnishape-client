@@ -86,3 +86,29 @@ test('dragging a card moves it without opening its details; a click still opens 
   await page.waitForTimeout(400);
   await expect(details).toBeHidden();
 });
+
+test('clicking a card brings it to the centre of the view; the cloud moves, not the camera', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'List 2D' }).click();
+  await page.waitForTimeout(2500);
+  const details = page.getByRole('complementary', { name: 'Node details' });
+  const canvas = page.locator('canvas');
+
+  // a card low in the column, well away from the centre of the view
+  const y = await findHoverableCard(page, 562, 520, 660);
+  expect(y, 'a card near the bottom of the column').not.toBeNull();
+  await page.mouse.click(562, y!);
+  await expect(details).toBeVisible();
+  const title = await page.locator('#node-title').inputValue();
+  await page.waitForTimeout(2500); // the glide to the focus position
+
+  // the same card now sits at the centre of the (narrower, panel open) canvas
+  const box = (await canvas.boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.move(cx + 1, cy);
+  await expect.poll(() => cursor(page)).toBe('pointer');
+  await page.mouse.click(cx + 1, cy);
+  await expect(page.locator('#node-title')).toHaveValue(title);
+});

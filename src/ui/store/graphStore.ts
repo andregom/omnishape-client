@@ -49,6 +49,11 @@ interface GraphState {
   /** Error code (RemoteErrorCode or 'loginRequired'); the UI translates it. */
   error: string | null;
   selectedId: string | null;
+  /**
+   * Bumped on every node selection, even of the already selected node: the canvas brings
+   * that node to the front of the camera (ui/focusTransform.ts) once per request.
+   */
+  focusRequest: number;
   /** Side panel is showing the "new node" form (no node persisted yet). */
   creating: boolean;
   category: string | null;
@@ -128,6 +133,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     lastSequence: 0,
     error: null,
     selectedId: null,
+    focusRequest: 0,
     creating: false,
     category: 'personalDevelopment',
     pinned: new Map(),
@@ -137,7 +143,11 @@ export const useGraphStore = create<GraphState>((set, get) => {
       set({ labelPlacement: placement });
     },
     selectNode(id) {
-      set({ selectedId: id, creating: false });
+      set((s) => ({
+        selectedId: id,
+        creating: false,
+        focusRequest: id === null ? s.focusRequest : s.focusRequest + 1,
+      }));
     },
     openCreate() {
       set({ selectedId: null, creating: true });
