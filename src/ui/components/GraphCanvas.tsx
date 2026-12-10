@@ -110,6 +110,51 @@ function strokePath(ctx: CanvasRenderingContext2D, type: string) {
   ctx.stroke();
 }
 
+/** Hover feel: max tilt (rad), hover/selection scale and reflection — kept subtle on purpose. */
+const TILT_MAX = 0.14;
+const HOVER_SCALE = 1.06;
+const SELECTED_SCALE = 1.06;
+const HOVER_LIGHT = 0.9;
+
+/**
+ * Card body: a thin rounded slab behind the icon face, so a tilted card shows a soft edge.
+ * Matches the chip drawn in the texture (120/128 wide, radius 28/128).
+ */
+const CARD_DEPTH = 0.045;
+const cardBodyGeometry = (() => {
+  const w = 120 / 128;
+  const r = 28 / 128;
+  const h = w / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-h + r, -h);
+  shape.lineTo(h - r, -h);
+  shape.quadraticCurveTo(h, -h, h, -h + r);
+  shape.lineTo(h, h - r);
+  shape.quadraticCurveTo(h, h, h - r, h);
+  shape.lineTo(-h + r, h);
+  shape.quadraticCurveTo(-h, h, -h, h - r);
+  shape.lineTo(-h, -h + r);
+  shape.quadraticCurveTo(-h, -h, -h + r, -h);
+  const bevel = 0.012;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: CARD_DEPTH,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 3,
+    curveSegments: 10,
+  });
+  // front (bevel included) just behind the textured face at z=0
+  geo.translate(0, 0, -(CARD_DEPTH + bevel + 0.004));
+  return geo;
+})();
+
+/** Slab tint per type: mostly the dark chip colour with a hint of the type colour on the edge. */
+const _chipColor = new THREE.Color('#0f172a');
+function cardBodyColor(type: string, out: THREE.Color): THREE.Color {
+  return out.set(TYPE_COLORS[type] ?? '#9aa8bf').lerp(_chipColor, 0.72);
+}
+
 const textureCache = new Map<string, THREE.CanvasTexture>();
 
 function getIconTexture(type: string): THREE.CanvasTexture {
@@ -152,6 +197,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
   const labelRefs = useRef<(THREE.Group | null)[]>([]);
   const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
+  const bodyMeshRef = useRef<THREE.InstancedMesh>(null!);
   const hoverLightRef = useRef<THREE.PointLight>(null!);
   const hoveredRef = useRef(-1);
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
@@ -218,6 +264,15 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     [edgeIndex],
   );
 
+  // per-instance slab tint: computed when nodes change, never inside useFrame
+  useEffect(() => {
+    const body = bodyMeshRef.current;
+    if (!body) return;
+    const c = new THREE.Color();
+    nodes.forEach((n, i) => body.setColorAt(i, cardBodyColor(n.type, c)));
+    if (body.instanceColor) body.instanceColor.needsUpdate = true;
+  }, [nodes]);
+
   useEffect(() => {
     if (positionsRef.current.length !== nodes.length * 3) {
       const arr = new Float32Array(nodes.length * 3);
@@ -266,22 +321,25 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         const hoverTarget = ni === hoveredRef.current ? 1 : 0;
         const khv = hoverTarget > hoverAnim[ni] ? khIn : khOut;
         hoverAnim[ni] += (hoverTarget - hoverAnim[ni]) * khv;
-        if (ni === hoveredRef.current) s *= 1.18;
-        if (nodes[ni].id === selectedId) s *= 1.12;
+        // eased by hover progress so the growth is smooth, not a jump
+        s *= 1 + (HOVER_SCALE - 1) * hoverAnim[ni];
+        if (nodes[ni].id === selectedId) s *= SELECTED_SCALE;
         _iconScale.set(s, s, 1);
         // 3D tilt: inclina o card nos eixos locais X/Y conforme a posição do
         // ponteiro sobre ele, esmaecido pelo progresso de hover
         const h = hoverAnim[ni];
-        const angleX = -tiltRef.current.y * 0.5 * h;
-        const angleY = tiltRef.current.x * 0.5 * h;
+        const angleX = -tiltRef.current.y * TILT_MAX * h;
+        const angleY = tiltRef.current.x * TILT_MAX * h;
         _qX.setFromAxisAngle(_xAxis, angleX);
         _qY.setFromAxisAngle(_yAxis, angleY);
         _tiltQuat.copy(_qY).multiply(_qX).premultiply(_camQuat);
         _matrix.compose(_position, _tiltQuat, _iconScale);
         mesh.setMatrixAt(inst, _matrix);
+        bodyMeshRef.current?.setMatrixAt(ni, _matrix);
       }
       mesh.instanceMatrix.needsUpdate = true;
     }
+    if (bodyMeshRef.current) bodyMeshRef.current.instanceMatrix.needsUpdate = true;
 
     // reflexo de luz: point light posicionada entre o nó hovered e a câmera,
     // intensidade acompanha o progresso do hover
@@ -297,7 +355,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           _position.y + _delta.y * 2.6 + 0.7,
           _position.z + _delta.z * 2.6,
         );
-        targetI = 2.2 * (hoverAnim[hi] ?? 0);
+        targetI = HOVER_LIGHT * (hoverAnim[hi] ?? 0);
       }
       light.intensity += (targetI - light.intensity) * kh;
     }
@@ -327,6 +385,16 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   return (
     <>
       <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
+      {/* card bodies: one instance per node (index = node index), not pickable */}
+      <instancedMesh
+        key={`body-${nodes.length}`}
+        ref={bodyMeshRef}
+        args={[cardBodyGeometry, undefined, nodes.length]}
+        raycast={() => null}
+        frustumCulled={false}
+      >
+        <meshStandardMaterial roughness={0.55} metalness={0.2} />
+      </instancedMesh>
       {types.map((type) => (
         <instancedMesh
           key={`${type}:${byType.get(type)!.length}`}
