@@ -49,3 +49,40 @@ test('cards stay interactive for the mouse after touch input', async ({ page }) 
   await page.mouse.click(562, y!);
   await expect(page.getByRole('complementary', { name: 'Node details' })).toBeVisible();
 });
+
+test('dragging a card moves it without opening its details; a click still opens them', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'List 2D' }).click();
+  await page.waitForTimeout(2500);
+  const details = page.getByRole('complementary', { name: 'Node details' });
+
+  const y = await findHoverableCard(page, 562, 240, 620);
+  expect(y).not.toBeNull();
+
+  // mouse drag: press on the card, move well past the threshold, release
+  await page.mouse.down();
+  await page.mouse.move(700, y! + 40, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  await expect(details).toBeHidden();
+
+  // the card followed the pointer: it is hoverable where it was dropped
+  await page.mouse.move(701, y! + 41);
+  await expect.poll(() => cursor(page)).toBe('pointer');
+
+  // a plain click on it opens the details
+  await page.mouse.click(700, y! + 40);
+  await expect(details).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  // touch drag behaves the same way
+  await page.touchscreen.tap(10, 10); // no-op tap outside the canvas, warms up touch
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, points: { x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points } as never);
+  await touch('touchStart', [{ x: 700, y: y! + 40 }]);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', [{ x: 700 - i * 10, y: y! + 40 }]);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(400);
+  await expect(details).toBeHidden();
+});

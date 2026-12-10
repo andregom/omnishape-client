@@ -124,6 +124,15 @@ const SELECTED_SCALE = 1.06;
 /** Hovered card comes toward the camera a little (world units). */
 const HOVER_LIFT = 0.35;
 const HOVER_LIGHT = 2.2;
+/**
+ * Press-and-move distance (CSS px) that turns a press on a card into a drag. Below it the
+ * gesture is a click: the card opens and nothing moves or is persisted. Touch is looser
+ * because a finger jitters.
+ */
+const DRAG_THRESHOLD_PX = { mouse: 4, pen: 4, touch: 8 } as const;
+/** No drag in progress (never mutated: a press always installs a fresh drag object). */
+const IDLE_DRAG = Object.freeze({ index: -1, active: false, pointerId: -1, startX: 0, startY: 0, moved: false });
+type DragState = { index: number; active: boolean; pointerId: number; startX: number; startY: number; moved: boolean };
 /** How far the hover highlight slides across the card with the pointer (world units). */
 const SHEEN_TRAVEL = 1.1;
 /**
@@ -265,7 +274,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     return tex;
   }, [gl]);
   useEffect(() => () => envMap.dispose(), [envMap]);
-  const dragRef = useRef({ index: -1, active: false, pointerId: -1 });
+  const dragRef = useRef<DragState>(IDLE_DRAG);
+  /** Set when a real drag just ended: swallows the click that follows its pointerup. */
+  const suppressClickRef = useRef(false);
   const cursorFlags = useRef({ hover: false, nodeDrag: false, cameraDrag: false });
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as {
@@ -286,12 +297,15 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   endDragRef.current = (commit) => {
     const drag = dragRef.current;
     if (!drag.active) return;
-    dragRef.current = { index: -1, active: false, pointerId: -1 };
+    dragRef.current = IDLE_DRAG;
     if (controls) controls.enabled = true;
     cursorFlags.current.nodeDrag = false;
     applyCursor();
+    // a drag is not a click: the card must not open on its release
+    suppressClickRef.current = drag.moved;
     const node = nodes[drag.index];
-    if (!commit || !node) return;
+    // a plain click never moved the card: nothing to pin or persist
+    if (!commit || !drag.moved || !node) return;
     const pos = positionsRef.current;
     void releaseDraggedNode(node.id, {
       x: pos[drag.index * 3],
@@ -607,6 +621,10 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           }}
           onClick={(e) => {
             e.stopPropagation();
+            if (suppressClickRef.current) {
+              suppressClickRef.current = false;
+              return;
+            }
             const ni = byType.get(type)![e.instanceId ?? -1];
             if (ni !== undefined) selectNode(nodes[ni].id);
           }}
@@ -617,7 +635,15 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             // a drag left over by another pointer (e.g. an interrupted touch) never blocks a new one
             if (dragRef.current.active) endDragRef.current(true);
             (e.target as Element).setPointerCapture(e.pointerId);
-            dragRef.current = { index: ni, active: true, pointerId: e.pointerId };
+            suppressClickRef.current = false;
+            dragRef.current = {
+              index: ni,
+              active: true,
+              pointerId: e.pointerId,
+              startX: e.nativeEvent.clientX,
+              startY: e.nativeEvent.clientY,
+              moved: false,
+            };
             const pos = positionsRef.current;
             camera.getWorldDirection(_normal);
             _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
@@ -632,8 +658,16 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             applyCursor();
           }}
           onPointerMove={(e) => {
-            if (dragRef.current.active && e.pointerId === dragRef.current.pointerId) {
+            const drag = dragRef.current;
+            if (drag.active && e.pointerId === drag.pointerId) {
               e.stopPropagation();
+              if (!drag.moved) {
+                const threshold =
+                  DRAG_THRESHOLD_PX[e.pointerType as keyof typeof DRAG_THRESHOLD_PX] ?? DRAG_THRESHOLD_PX.mouse;
+                const dist = Math.hypot(e.nativeEvent.clientX - drag.startX, e.nativeEvent.clientY - drag.startY);
+                if (dist < threshold) return; // still a click: the card stays put
+                drag.moved = true;
+              }
               if (!e.ray.intersectPlane(_plane, _hit)) return;
               const ni = dragRef.current.index;
               const pos = positionsRef.current;
