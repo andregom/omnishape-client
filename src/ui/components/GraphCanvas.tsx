@@ -129,7 +129,7 @@ const SHEEN_TRAVEL = 1.1;
  * Environment reflections (local RoomEnvironment, no HDR download). Passed per material: with
  * `scene.environment` three ignores `material.envMapIntensity`, and the face must stay dark.
  */
-const GLASS_EDGE_ENV = 1.2;
+const GLASS_EDGE_ENV = 0.45;
 const GLASS_CAP_ENV = 0.25;
 const FACE_ENV = 0.12;
 
@@ -501,8 +501,8 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           color="#0a0f1c"
           roughness={0.05}
           metalness={0}
-          specularIntensity={0.6}
-          clearcoat={0.4}
+          specularIntensity={0.35}
+          clearcoat={0.15}
           clearcoatRoughness={0.04}
           envMap={envMap}
           envMapIntensity={GLASS_EDGE_ENV}
