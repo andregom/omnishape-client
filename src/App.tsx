@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AuthPanel } from './ui/components/AuthPanel';
 import { GraphCanvas } from './ui/components/GraphCanvas';
+import { LabelPlacementSwitcher } from './ui/components/LabelPlacementSwitcher';
 import { LanguageSwitcher } from './ui/components/LanguageSwitcher';
 import { LayoutSwitcher } from './ui/components/LayoutSwitcher';
 import { ModeNotice } from './ui/components/ModeNotice';
@@ -33,6 +34,7 @@ export default function App() {
         <div className="ml-auto flex items-center gap-3">
           <SyncPanel />
           {!IS_DEMO && <AuthPanel />}
+          <LabelPlacementSwitcher />
           <LanguageSwitcher />
         </div>
       </header>

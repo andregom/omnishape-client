@@ -15,6 +15,11 @@ test('demo build works offline and never calls the server', async ({ page }) => 
   // the root: 8 loose sample nodes + the 7 default spaces (their content stays inside them)
   await expect(nodes).toHaveCount(15);
 
+  // node names: placement chosen in the header (ROADMAP U.4)
+  await page.getByLabel('Names').selectOption('below');
+  expect(await page.evaluate(async () => (await import('/src/ui/store/graphStore.ts')).useGraphStore.getState().labelPlacement)).toBe('below');
+  await page.getByLabel('Names').selectOption('above');
+
   // no auth UI and no sync in the showcase
   await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sync', exact: true })).toHaveCount(0);

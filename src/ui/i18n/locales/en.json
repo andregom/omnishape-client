@@ -331,5 +331,11 @@
     "deletedMany": "“{{title}}” and its content deleted ({{count}})",
     "undo": "Undo",
     "typeLocked": "A space with content or shortcuts (or a default space) keeps its type. Its kind can still change."
+  },
+  "labels": {
+    "label": "Names",
+    "above": "Above",
+    "front": "In front",
+    "below": "Below"
   }
 }
