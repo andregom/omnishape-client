@@ -357,6 +357,7 @@
     "names": "Nomes",
     "glass": "Vidro",
     "motion": "Movimento",
-    "camera": "Câmera"
+    "camera": "Câmera",
+    "move": "Mover"
   }
 }
