@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { HOME_RING_TILT } from '../../domain/strategy/Cloud3DStrategy';
 
 /**
  * Home-screen singularity (ROADMAP U.11, spec visual-language): an event horizon (opaque, so
@@ -43,12 +44,44 @@ const diskFragment = /* glsl */ `
     float t = clamp((r - ${DISK_INNER.toFixed(2)}) / ${(DISK_OUTER - DISK_INNER).toFixed(2)}, 0.0, 1.0);
     float angle = atan(vPos.y, vPos.x);
     // hot and bright near the horizon, fading out; soft spiral streaks
-    float streaks = 0.72 + 0.28 * sin(angle * 5.0 + r * 5.0);
-    float intensity = pow(1.0 - t, 2.2) * streaks * smoothstep(0.0, 0.08, t);
-    vec3 colour = mix(vec3(1.0, 0.45, 0.15), vec3(1.0, 0.92, 0.75), pow(1.0 - t, 3.0));
-    gl_FragColor = vec4(colour * intensity, intensity * 0.9);
+    float streaks = 0.65 + 0.35 * sin(angle * 5.0 + r * 5.0);
+    // brighter and wider than v1 (user: "mais visível"): slower falloff, stronger core
+    float intensity = 1.9 * pow(1.0 - t, 1.4) * streaks * smoothstep(0.0, 0.06, t);
+    vec3 colour = mix(vec3(1.0, 0.42, 0.12), vec3(1.0, 0.93, 0.78), pow(1.0 - t, 2.5));
+    gl_FragColor = vec4(colour * intensity, clamp(intensity, 0.0, 1.0));
   }
 `;
+/** Relativistic jets: narrow at the poles, widening and fading away, brighter along the axis. */
+const JET_LENGTH = 7;
+const jetVertex = /* glsl */ `
+  varying float vAlong;
+  varying vec3 vNormalView;
+  void main() {
+    vAlong = uv.y;
+    vNormalView = normalize(normalMatrix * normal);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const jetFragment = /* glsl */ `
+  varying float vAlong;
+  varying vec3 vNormalView;
+  void main() {
+    float core = pow(abs(vNormalView.z), 2.0);
+    float fade = pow(1.0 - vAlong, 1.6) * smoothstep(0.0, 0.05, vAlong);
+    float a = core * fade * 0.75;
+    gl_FragColor = vec4(vec3(0.62, 0.78, 1.0) * a, a);
+  }
+`;
+// open cylinder along +Y from the pole outwards (uv.y: 0 at the pole, 1 at the far end)
+const jetGeometry = new THREE.CylinderGeometry(0.5, 0.07, JET_LENGTH, 32, 1, true).translate(0, JET_LENGTH / 2, 0);
+// cylinder uv.y runs bottom(0)->top(1); flip so 0 = pole
+{
+  const uv = jetGeometry.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+}
+/** Disk tilt = the home ring's plane (domain), so the default spaces orbit in the disk plane. */
+const DISK_TILT = HOME_RING_TILT;
+
 const glowVertex = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -97,7 +130,7 @@ export function BlackHole({ centre, animate }: { centre: THREE.Vector3; animate:
         <sphereGeometry args={[HORIZON, 32, 16]} />
         <meshBasicMaterial color="#000000" fog={false} />
       </mesh>
-      <mesh ref={disk} rotation={[-Math.PI / 2.35, 0, 0]} renderOrder={0}>
+      <mesh ref={disk} rotation={[DISK_TILT, 0, 0]} renderOrder={0}>
         <ringGeometry args={[DISK_INNER, DISK_OUTER, 128, 1]} />
         <shaderMaterial
           vertexShader={diskVertex}
@@ -108,6 +141,21 @@ export function BlackHole({ centre, animate }: { centre: THREE.Vector3; animate:
           side={THREE.DoubleSide}
         />
       </mesh>
+      {/* jets along the disk axis, one from each pole */}
+      <group rotation={[DISK_TILT + Math.PI / 2, 0, 0]}>
+        {[0, Math.PI].map((flip) => (
+          <mesh key={flip} geometry={jetGeometry} rotation={[flip, 0, 0]} position={[0, 0, 0]} renderOrder={0}>
+            <shaderMaterial
+              vertexShader={jetVertex}
+              fragmentShader={jetFragment}
+              transparent
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        ))}
+      </group>
       <Billboard>
         <mesh renderOrder={0}>
           <planeGeometry args={[4.9, 4.9]} />
