@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NodeType } from '../domain/model/NodeType';
+import { RelationType } from '../domain/model/RelationType';
 import { presetsOf } from '../domain/model/Space';
 
 /** Store modes depend on the build flavor (ui/appMode.ts), so each test imports a fresh module graph. */
@@ -161,6 +162,20 @@ describe('graphStore', () => {
     expect(store.getState().nodes.find((n) => n.id === health.id)!.deleted).toBe(false);
     await store.getState().setSpaceDisabled(health.id, false);
     expect(store.getState().visibleNodes.some((n) => n.id === health.id)).toBe(true);
+  });
+
+  it('links: two nodes are linked once (no self-link, no duplicate) and unlinked again', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const [a, b] = store.getState().visibleNodes;
+    await store.getState().linkNodes(a.id, b.id, RelationType.REFERENCE);
+    await store.getState().linkNodes(a.id, b.id, RelationType.REFERENCE);
+    await store.getState().linkNodes(a.id, a.id, RelationType.REFERENCE);
+    const live = () => store.getState().edges.filter((e) => !e.deleted);
+    expect(live()).toHaveLength(1);
+    expect(live()[0]).toMatchObject({ sourceId: a.id, targetId: b.id, relationType: 'REFERENCE' });
+    await store.getState().unlinkEdge(live()[0].id);
+    expect(live()).toHaveLength(0);
   });
 });
 

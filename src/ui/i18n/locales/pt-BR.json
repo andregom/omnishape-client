@@ -359,5 +359,18 @@
     "motion": "Movimento",
     "camera": "Câmera",
     "move": "Mover"
+  },
+  "links": {
+    "title": "Ligações",
+    "target": "Ligar a",
+    "chooseNode": "Escolha um nó…",
+    "relationLabel": "Relação",
+    "link": "Ligar",
+    "remove": "Remover ligação com {{node}}",
+    "relation": {
+      "REFERENCE": "Referência",
+      "BLOCKS": "Bloqueia",
+      "PARENT_CHILD": "Pai → filho"
+    }
   }
 }

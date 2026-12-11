@@ -10,7 +10,7 @@ import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { BlackHole } from './BlackHole';
 import { resolveBackdrop } from '../../domain/model/Backdrop';
 import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMaxDistance, orbitMinDistance } from '../focusTransform';
-import { labelAnchorY, labelUpOffset } from '../labelPlacement';
+import { edgeAnchorOffset, labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
 
 // Module-scoped scratch objects reused every frame — Iris Xe 60 FPS invariant:
@@ -343,6 +343,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const targets = useGraphStore((s) => s.targets);
   const selectedId = useGraphStore((s) => s.selectedId);
   const labelPlacement = useGraphStore((s) => s.labelPlacement);
+  const edgeAnchor = useGraphStore((s) => s.edgeAnchor);
+  /** Per-node edge end (local space): just above/below the name, filled with the labels. */
+  const anchorRef = useRef<Float32Array>(new Float32Array(0));
   const selectNode = useGraphStore((s) => s.selectNode);
   const linesRef = useRef<THREE.LineSegments>(null!);
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
@@ -637,6 +640,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       cardPosRef.current = new Float32Array(nodes.length * 3);
       cardScaleRef.current = new Float32Array(nodes.length);
       depthRef.current = new Float32Array(nodes.length);
+      anchorRef.current = new Float32Array(nodes.length * 3);
       nodeMatrixRef.current = new Float32Array(nodes.length * 16);
       faceOrderRef.current = nodes.map((_, i) => i);
     }
@@ -813,25 +817,11 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       light.intensity += (targetI - light.intensity) * kh;
     }
 
-    const lines = linesRef.current;
-    if (lines) {
-      for (let e = 0; e < edgeIndex.length; e++) {
-        const a = edgeIndex[e][0] * 3;
-        const b = edgeIndex[e][1] * 3;
-        edgePositions[e * 6] = pos[a];
-        edgePositions[e * 6 + 1] = pos[a + 1];
-        edgePositions[e * 6 + 2] = pos[a + 2];
-        edgePositions[e * 6 + 3] = pos[b];
-        edgePositions[e * 6 + 4] = pos[b + 1];
-        edgePositions[e * 6 + 5] = pos[b + 2];
-      }
-      lines.geometry.attributes.position.needsUpdate = true;
-    }
-
     // labels: offset along the camera's up vector so "above/below" hold while orbiting
     _up.setFromMatrixColumn(state.camera.matrixWorld, 1).applyQuaternion(_invCloudQuat);
     const cardPos = cardPosRef.current;
     const cardScale = cardScaleRef.current;
+    const anchors = anchorRef.current;
     for (let i = 0; i < nodes.length; i++) {
       const group = labelRefs.current[i];
       if (!group || i >= cardScale.length) continue;
@@ -839,6 +829,28 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       group.position
         .set(cardPos[i * 3], cardPos[i * 3 + 1], cardPos[i * 3 + 2])
         .addScaledVector(_up, up);
+      // edge end of this node: just above or below its name (REQUISITOS-2026-12-12 #5)
+      if (anchors.length === nodes.length * 3) {
+        _delta
+          .set(cardPos[i * 3], cardPos[i * 3 + 1], cardPos[i * 3 + 2])
+          .addScaledVector(_up, edgeAnchorOffset(labelPlacement, (CHIP_W / 2) * cardScale[i], edgeAnchor));
+        _delta.toArray(anchors, i * 3);
+      }
+    }
+
+    const lines = linesRef.current;
+    if (lines && anchors.length === nodes.length * 3) {
+      for (let e = 0; e < edgeIndex.length; e++) {
+        const a = edgeIndex[e][0] * 3;
+        const b = edgeIndex[e][1] * 3;
+        edgePositions[e * 6] = anchors[a];
+        edgePositions[e * 6 + 1] = anchors[a + 1];
+        edgePositions[e * 6 + 2] = anchors[a + 2];
+        edgePositions[e * 6 + 3] = anchors[b];
+        edgePositions[e * 6 + 4] = anchors[b + 1];
+        edgePositions[e * 6 + 5] = anchors[b + 2];
+      }
+      lines.geometry.attributes.position.needsUpdate = true;
     }
   });
 

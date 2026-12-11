@@ -18,6 +18,7 @@ import {
   toFormValues,
 } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
+import { RelationType } from '../../domain/model/RelationType';
 import { canChangeType, childCount, descendantsOf, isDefaultSpace, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
 
@@ -694,6 +695,95 @@ function DeleteNode({ node }: { node: GraphNode }) {
   );
 }
 
+/**
+ * Links (REQUISITOS-2026-12-12 #5): this node's edges, each removable, and "Link to…" another
+ * node with a relation from the contract. In the scene an edge meets each node just above or
+ * below its name.
+ */
+function NodeLinks({ node }: { node: GraphNode }) {
+  const { t } = useTranslation();
+  const nodes = useGraphStore((s) => s.nodes);
+  const edges = useGraphStore((s) => s.edges);
+  const linkNodes = useGraphStore((s) => s.linkNodes);
+  const unlinkEdge = useGraphStore((s) => s.unlinkEdge);
+  const [target, setTarget] = useState('');
+  const [relation, setRelation] = useState<RelationType>(RelationType.REFERENCE);
+  const titleOf = (id: string) => nodes.find((n) => n.id === id)?.title ?? '?';
+  const mine = edges.filter((e) => !e.deleted && (e.sourceId === node.id || e.targetId === node.id));
+  const candidates = useMemo(
+    () =>
+      nodes
+        .filter((n) => !n.deleted && n.id !== node.id && n.metadata.disabled !== true)
+        .sort((a, b) => a.title.localeCompare(b.title)),
+    [nodes, node.id],
+  );
+  return (
+    <section aria-label={t('links.title')} className="mt-4 border-t border-slate-800 pt-3">
+      <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-slate-500">{t('links.title')}</h3>
+      {mine.length > 0 && (
+        <ul className="mb-2 flex flex-col gap-1">
+          {mine.map((e) => (
+            <li key={e.id} className="flex items-center justify-between gap-2 text-xs text-slate-300">
+              <span className="min-w-0 truncate">
+                {e.sourceId === node.id ? '→' : '←'} {titleOf(e.sourceId === node.id ? e.targetId : e.sourceId)}{' '}
+                <span className="text-slate-500">· {t(`links.relation.${e.relationType}`)}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void unlinkEdge(e.id)}
+                aria-label={t('links.remove', { node: titleOf(e.sourceId === node.id ? e.targetId : e.sourceId) })}
+                className="shrink-0 rounded px-1 text-slate-500 hover:bg-slate-800 hover:text-red-300"
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex items-end gap-2">
+        <select
+          aria-label={t('links.target')}
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          className={`${inputClass} min-w-0 flex-1`}
+        >
+          <option value="" disabled>
+            {t('links.chooseNode')}
+          </option>
+          {candidates.map((n) => (
+            <option key={n.id} value={n.id}>
+              {n.title}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={t('links.relationLabel')}
+          value={relation}
+          onChange={(e) => setRelation(e.target.value as RelationType)}
+          className={`${inputClass} w-28 shrink-0`}
+        >
+          {Object.values(RelationType).map((r) => (
+            <option key={r} value={r}>
+              {t(`links.relation.${r}`)}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={!target}
+          onClick={() => {
+            void linkNodes(node.id, target, relation);
+            setTarget('');
+          }}
+          className="shrink-0 rounded bg-slate-700 px-3 py-1.5 text-xs text-slate-100 hover:bg-slate-600 disabled:opacity-40"
+        >
+          {t('links.link')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** A space's entry point from its panel (the discoverable twin of double-clicking its card). */
 function SpaceActions({ node }: { node: GraphNode }) {
   const { t } = useTranslation();
@@ -760,6 +850,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
 
       {node && isSpace(node) && <SpaceActions node={node} />}
       <NodeForm key={node?.id ?? `new:${createDraft?.label ?? ''}:${createDraft?.type ?? ''}`} node={node} draft={node ? null : createDraft} />
+      {node && <NodeLinks node={node} />}
       {node && <DeleteNode node={node} />}
       {node && <DeveloperDetails node={node} />}
     </aside>

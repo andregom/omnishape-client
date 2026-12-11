@@ -10,7 +10,8 @@ import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { rootSpaceId, SpaceLabels } from '../../application/usecase/SeedRootSpaces';
 import { IS_DEMO } from '../appMode';
 import i18n from '../i18n';
-import { LabelPlacement } from '../labelPlacement';
+import { EdgeAnchor, LabelPlacement } from '../labelPlacement';
+import { RelationType } from '../../domain/model/RelationType';
 import { BACKDROPS, BackdropKind } from '../../domain/model/Backdrop';
 import {
   graphRepository,
@@ -125,6 +126,12 @@ interface GraphState {
   setLabelPlacement(placement: LabelPlacement): void;
   /** Home-screen backdrop preference (saved in the browser). Spaces may override it later. */
   homeBackdrop: BackdropKind;
+  /** Where edges meet a node: just above or just below its name. */
+  edgeAnchor: EdgeAnchor;
+  setEdgeAnchor(anchor: EdgeAnchor): void;
+  /** Links two nodes (no self-links, no duplicates of the same relation). */
+  linkNodes(sourceId: string, targetId: string, relation: RelationType): Promise<void>;
+  unlinkEdge(edgeId: string): Promise<void>;
   setHomeBackdrop(kind: BackdropKind): void;
   loadWorkspace(): Promise<void>;
   /** Switch to the authenticated user's workspace (no demo seed; sync enabled). */
@@ -275,9 +282,30 @@ export const useGraphStore = create<GraphState>((set, get) => {
     labelPlacement: 'above',
     undo: null,
     homeBackdrop: storedBackdrop(),
+    edgeAnchor: 'above',
 
     setLabelPlacement(placement) {
       set({ labelPlacement: placement });
+    },
+    setEdgeAnchor(anchor) {
+      set({ edgeAnchor: anchor });
+    },
+    async linkNodes(sourceId, targetId, relation) {
+      const { workspaceId, ownerId, edges } = get();
+      if (sourceId === targetId) return;
+      const exists = edges.some(
+        (e) => !e.deleted && e.relationType === relation && e.sourceId === sourceId && e.targetId === targetId,
+      );
+      if (exists) return;
+      await manageNode.link({ workspaceId, ownerId, sourceId, targetId, relationType: relation });
+      set({ edges: await graphRepository.listEdges(workspaceId) });
+    },
+    async unlinkEdge(edgeId) {
+      const { workspaceId, edges } = get();
+      const edge = edges.find((e) => e.id === edgeId);
+      if (!edge) return;
+      await manageNode.unlink(edge);
+      set({ edges: await graphRepository.listEdges(workspaceId) });
     },
     setHomeBackdrop(kind) {
       if (typeof localStorage !== 'undefined') localStorage.setItem(BACKDROP_KEY, kind);

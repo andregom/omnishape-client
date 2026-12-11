@@ -359,5 +359,18 @@
     "motion": "Motion",
     "camera": "Camera",
     "move": "Move"
+  },
+  "links": {
+    "title": "Links",
+    "target": "Link to",
+    "chooseNode": "Choose a node…",
+    "relationLabel": "Relation",
+    "link": "Link",
+    "remove": "Remove link with {{node}}",
+    "relation": {
+      "REFERENCE": "Reference",
+      "BLOCKS": "Blocks",
+      "PARENT_CHILD": "Parent → child"
+    }
   }
 }

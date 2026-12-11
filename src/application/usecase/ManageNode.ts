@@ -4,7 +4,8 @@ import { Vec3 } from '../../domain/model/Vec3';
 import { IGraphRepository } from '../../domain/port/IGraphRepository';
 import { IOutboxStore } from '../../domain/port/IOutboxStore';
 import { HlcClock } from '../../domain/service/HlcClock';
-import { toNodePayload } from '../mapper/syncMapper';
+import { toEdgePayload, toNodePayload } from '../mapper/syncMapper';
+import { createEdge, GraphEdge, NewGraphEdge } from '../../domain/model/GraphEdge';
 
 /**
  * Use case: create/update a node locally (Local-First — <16ms local commit)
@@ -102,6 +103,21 @@ export class ManageNode {
     await this.repository.upsertNode(updated);
     await this.outbox.append(updated.workspaceId, 'NODE', toNodePayload(updated), updated.hlcTimestamp);
     return updated;
+  }
+
+  /** Links two nodes (REQUISITOS-2026-12-12 #5): edge persisted locally + outbox, like nodes. */
+  async link(init: Omit<NewGraphEdge, 'hlcTimestamp'>): Promise<GraphEdge> {
+    const edge = createEdge({ ...init, hlcTimestamp: this.clock.tick() });
+    await this.repository.upsertEdge(edge);
+    await this.outbox.append(edge.workspaceId, 'EDGE', toEdgePayload(edge), edge.hlcTimestamp);
+    return edge;
+  }
+
+  /** Removes a link (tombstone, synced). */
+  async unlink(edge: GraphEdge): Promise<void> {
+    const removed: GraphEdge = { ...edge, deleted: true, hlcTimestamp: this.clock.tick() };
+    await this.repository.upsertEdge(removed);
+    await this.outbox.append(removed.workspaceId, 'EDGE', toEdgePayload(removed), removed.hlcTimestamp);
   }
 
   async softDelete(node: GraphNode): Promise<GraphNode> {

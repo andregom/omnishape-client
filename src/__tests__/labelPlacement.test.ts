@@ -18,3 +18,16 @@ describe('labelPlacement', () => {
     expect(labelUpOffset('above', 1) - labelUpOffset('above', 0.5)).toBeCloseTo(0.5);
   });
 });
+
+describe('edgeAnchorOffset (edges meet a node above or below its name)', () => {
+  it('above the name is higher than the name, below it is lower, for every placement', async () => {
+    const { edgeAnchorOffset, labelUpOffset } = await import('../ui/labelPlacement');
+    for (const p of ['above', 'front', 'below'] as const) {
+      const name = labelUpOffset(p, 0.5);
+      expect(edgeAnchorOffset(p, 0.5, 'above')).toBeGreaterThan(name);
+      expect(edgeAnchorOffset(p, 0.5, 'below')).toBeLessThan(name);
+    }
+    // name above the card: "below the name" sits between the card and the name
+    expect(edgeAnchorOffset('above', 0.5, 'below')).toBeGreaterThan(0.5 - 0.11);
+  });
+});

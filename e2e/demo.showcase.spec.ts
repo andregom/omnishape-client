@@ -194,3 +194,23 @@ test('an empty space draws no card at all (stray card bug, 2026-12-11)', async (
   });
   expect(drawn, 'card instances drawn in an empty space').toBe(0);
 });
+
+test('links: a node is linked to another from its panel, and the link can be removed', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
+  await expect(nodes).toHaveCount(15, { timeout: 20_000 });
+  // Household holds a single card (Cleaning): the centre of the canvas opens its panel
+  await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Household', exact: true }).click();
+  await expect(nodes).toHaveText(['Cleaning'], { timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const box = (await page.locator('canvas').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const links = page.getByRole('region', { name: 'Links' });
+  await links.getByLabel('Link to').selectOption({ label: 'Health' });
+  await links.getByLabel('Relation').selectOption('BLOCKS');
+  await links.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(links.getByRole('listitem')).toHaveText(['→ Health · Blocks✕']);
+  await links.getByRole('button', { name: 'Remove link with Health' }).click();
+  await expect(links.getByRole('listitem')).toHaveCount(0);
+});

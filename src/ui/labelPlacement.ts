@@ -38,3 +38,24 @@ export function labelAnchorY(placement: LabelPlacement): 'bottom' | 'middle' | '
   if (placement === 'front') return 'middle';
   return placement === 'below' ? 'top' : 'bottom';
 }
+
+/** Where an edge attaches to a node: just above or just below its name (REQUISITOS-2026-12-12 #5). */
+export type EdgeAnchor = 'above' | 'below';
+
+/** Height of a name (font size) and the gap kept between it and an edge's end. */
+const LABEL_HEIGHT = 0.24;
+const EDGE_GAP = 0.1;
+
+/**
+ * Distance along the camera up vector from the card centre to an edge's end, so the line
+ * meets the node just above or just below its name instead of the middle of the card.
+ * Pure and allocation-free (runs per node per frame).
+ */
+export function edgeAnchorOffset(placement: LabelPlacement, cardHalf: number, side: EdgeAnchor): number {
+  const at = labelUpOffset(placement, cardHalf);
+  // vertical span of the name, from how its text is anchored
+  const anchor = labelAnchorY(placement);
+  const top = anchor === 'bottom' ? at + LABEL_HEIGHT : anchor === 'top' ? at : at + LABEL_HEIGHT / 2;
+  const bottom = top - LABEL_HEIGHT;
+  return side === 'above' ? top + EDGE_GAP : bottom - EDGE_GAP;
+}
