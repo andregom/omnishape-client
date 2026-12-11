@@ -165,9 +165,13 @@ export function descendantsOf(nodes: readonly GraphNode[], spaceId: string): Gra
 }
 
 /**
- * A space with content cannot become another type: its children would be orphaned and pop up
- * at the root (ADR-005 L4). Changing its kind (area/project/program) stays free.
+ * A space keeps its type (ADR-005 L4) when it has content (its children would be orphaned
+ * and pop up at the root), its own shortcuts (presets would be lost), or is a default space
+ * from the catalog. Changing its kind (area/project/program) stays free.
  */
 export function canChangeType(nodes: readonly GraphNode[], node: GraphNode): boolean {
-  return !isSpace(node) || childCount(nodes, node.id) === 0;
+  if (!isSpace(node)) return true;
+  if (typeof node.metadata.catalogKey === 'string') return false;
+  if (presetsOf(node).length > 0) return false;
+  return childCount(nodes, node.id) === 0;
 }

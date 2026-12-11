@@ -178,9 +178,13 @@ describe('node lifecycle rules (ADR-005)', () => {
     expect(descendantsOf([a, b], 'a').map((n) => n.id)).toEqual(['b']);
   });
 
-  it('a space with content keeps its type; empty spaces and other nodes may change', () => {
-    expect(canChangeType(all, health)).toBe(false);
-    expect(canChangeType(all, node('emptySpace', NodeType.SPACE))).toBe(true);
-    expect(canChangeType(all, run)).toBe(true);
+  it('a space keeps its type when it has content, its own shortcuts, or is a default space', () => {
+    expect(canChangeType(all, health)).toBe(false); // content and shortcuts
+    const withPresets = node('withPresets', NodeType.SPACE, null, { presets: [{ id: 'p', label: 'P', type: 'TASK' }] });
+    expect(canChangeType([...all, withPresets], withPresets)).toBe(false); // empty, but has shortcuts
+    const catalog = node('catalog', NodeType.SPACE, null, { catalogKey: 'health' });
+    expect(canChangeType([...all, catalog], catalog)).toBe(false); // default space, even emptied
+    expect(canChangeType(all, node('emptySpace', NodeType.SPACE))).toBe(true); // plain empty space
+    expect(canChangeType(all, run)).toBe(true); // not a space
   });
 });

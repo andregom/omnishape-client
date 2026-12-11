@@ -157,3 +157,25 @@ test('lifecycle: an event starts now; delete with undo; a space with content nee
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(nodes).toHaveText(['Cleaning']);
 });
+
+test('an empty space draws no card at all (stray card bug, 2026-12-11)', async ({ page }) => {
+  await page.goto('/');
+  const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
+  await expect(nodes).toHaveCount(15, { timeout: 20_000 });
+  await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Health', exact: true }).click();
+  await expect(page.getByText('“Health” is empty')).toBeVisible({ timeout: 20_000 });
+  await expect(nodes).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  // count card instances actually in the scene: the empty hint must not sit over a stray card
+  const drawn = await page.evaluate(async () => {
+    const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('@react-three_fiber.js'))!;
+    const fiber = await import(url);
+    const scene = fiber._roots.get(document.querySelector('canvas')).store.getState().scene;
+    let count = 0;
+    scene.traverse((o: { isInstancedMesh?: boolean; count?: number }) => {
+      if (o.isInstancedMesh) count += o.count ?? 0;
+    });
+    return count;
+  });
+  expect(drawn, 'card instances drawn in an empty space').toBe(0);
+});

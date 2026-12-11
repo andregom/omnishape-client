@@ -877,11 +877,14 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           depthWrite
         />
       </instancedMesh>
-      {/* all faces in one mesh, re-ordered far -> near every frame (instanceId = draw slot) */}
+      {/* all faces in one mesh, re-ordered far -> near every frame (instanceId = draw slot).
+          Only with something to show: an InstancedMesh needs at least 1 instance, and an empty
+          space would otherwise render a stray card at the origin (bug seen 2026-12-11). */}
+      {nodes.length > 0 && (
         <instancedMesh
           key={`faces-${nodes.length}`}
           ref={faceMeshRef}
-          args={[faceGeometry, undefined, Math.max(nodes.length, 1)]}
+          args={[faceGeometry, undefined, nodes.length]}
           frustumCulled={false}
           renderOrder={3}
           onPointerOver={(e) => {
@@ -1009,6 +1012,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             depthWrite
           />
         </instancedMesh>
+      )}
       <lineSegments ref={linesRef} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[edgePositions, 3]} />

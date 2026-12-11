@@ -330,6 +330,6 @@
     "deleted": "“{{title}}” excluído",
     "deletedMany": "“{{title}}” e seu conteúdo excluídos ({{count}})",
     "undo": "Desfazer",
-    "typeLocked": "Um espaço com conteúdo mantém o tipo. Esvazie (ou exclua) antes."
+    "typeLocked": "Um espaço com conteúdo ou atalhos (ou um espaço padrão) mantém o tipo. O subtipo ainda pode mudar."
   }
 }
