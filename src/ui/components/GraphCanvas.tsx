@@ -30,6 +30,9 @@ const _hit = new THREE.Vector3();
 const _grabOffset = new THREE.Vector3();
 /** Camera position / orientation seen from inside the (possibly turned) cloud group. */
 const _camLocal = new THREE.Vector3();
+/** Camera forward seen from inside the cloud (depth sort) and a reusable tint. */
+const _fwdLocal = new THREE.Vector3();
+const _tint = new THREE.Color();
 const _invCloudQuat = new THREE.Quaternion();
 const _focusNode = new THREE.Vector3();
 const _centroid = new THREE.Vector3();
@@ -263,18 +266,9 @@ function typeColor(type: string, out: THREE.Color): THREE.Color {
   return out.set(TYPE_COLORS[type] ?? '#9aa8bf');
 }
 
-const textureCache = new Map<string, THREE.CanvasTexture>();
-
-function getIconTexture(type: string): THREE.CanvasTexture {
-  const cached = textureCache.get(type);
-  if (cached) return cached;
-
+/** Draws one type's icon chip into a 128×128 cell of `ctx` (origin at the cell's top-left). */
+function drawIcon(ctx: CanvasRenderingContext2D, type: string): void {
   const color = TYPE_COLORS[type] ?? '#9aa8bf';
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-
   // chip backdrop so icons read over the dark scene
   ctx.fillStyle = 'rgba(15, 23, 42, 0.68)'; // tinted glass: the back border shows through
   ctx.beginPath();
@@ -290,11 +284,57 @@ function getIconTexture(type: string): THREE.CanvasTexture {
 
   ctx.strokeStyle = color;
   strokePath(ctx, type);
+}
 
+/**
+ * All type icons in ONE texture (4×2 cells of 128 px), so every card face is a single
+ * InstancedMesh that can be sorted back-to-front each frame (spec visual-language, law F3:
+ * translucency between cards must not depend on their type). Each instance picks its cell
+ * through the `aAtlas` attribute (UV offset).
+ */
+const ATLAS_TYPES = Object.keys(TYPE_COLORS);
+const ATLAS_COLS = 4;
+const ATLAS_ROWS = 2;
+function atlasCell(type: string): number {
+  const i = ATLAS_TYPES.indexOf(type);
+  return i >= 0 ? i : ATLAS_TYPES.indexOf('NOTE');
+}
+const iconAtlas = (() => {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128 * ATLAS_COLS;
+  canvas.height = 128 * ATLAS_ROWS;
+  const ctx = canvas.getContext('2d')!;
+  ATLAS_TYPES.forEach((type, i) => {
+    ctx.save();
+    ctx.translate((i % ATLAS_COLS) * 128, Math.floor(i / ATLAS_COLS) * 128);
+    drawIcon(ctx, type);
+    ctx.restore();
+  });
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 4;
-  textureCache.set(type, tex);
   return tex;
+})();
+/** UV offset of a cell (texture flipY: v grows upward, rows are counted from the top). */
+function atlasOffset(type: string, out: Float32Array, at: number): void {
+  const cell = atlasCell(type);
+  out[at] = (cell % ATLAS_COLS) / ATLAS_COLS;
+  out[at + 1] = 1 - (Math.floor(cell / ATLAS_COLS) + 1) / ATLAS_ROWS;
+}
+function addAtlasUv(shader: { vertexShader: string }): void {
+  const scale = `vec2(${(1 / ATLAS_COLS).toFixed(4)}, ${(1 / ATLAS_ROWS).toFixed(4)})`;
+  shader.vertexShader =
+    'attribute vec2 aAtlas;\n' +
+    shader.vertexShader.replace(
+      '#include <uv_vertex>',
+      `#include <uv_vertex>
+      #ifdef USE_MAP
+        vMapUv = vMapUv * ${scale} + aAtlas;
+      #endif
+      #ifdef USE_EMISSIVEMAP
+        vEmissiveMapUv = vEmissiveMapUv * ${scale} + aAtlas;
+      #endif`,
+    );
 }
 
 function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }) {
@@ -305,7 +345,13 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const linesRef = useRef<THREE.LineSegments>(null!);
   const positionsRef = useRef<Float32Array>(new Float32Array(0));
   const labelRefs = useRef<(THREE.Group | null)[]>([]);
-  const typeMeshRefs = useRef(new Map<string, THREE.InstancedMesh>());
+  /** Every card face in one mesh (icon atlas): sortable back-to-front, law F3. */
+  const faceMeshRef = useRef<THREE.InstancedMesh>(null!);
+  /** Per-frame draw order: slot -> node index, far to near. Also maps pointer instanceId to node. */
+  const faceOrderRef = useRef<number[]>([]);
+  const depthRef = useRef<Float32Array>(new Float32Array(0));
+  /** Each node's final card matrix this frame (16 floats per node). */
+  const nodeMatrixRef = useRef<Float32Array>(new Float32Array(0));
   const glassMeshRef = useRef<THREE.InstancedMesh>(null!);
   const backBorderMeshRef = useRef<THREE.InstancedMesh>(null!);
   const hoverLightRef = useRef<THREE.PointLight>(null!);
@@ -497,17 +543,32 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     };
   }, [controls]);
 
-  const byType = useMemo(() => {
-    const map = new Map<string, number[]>();
-    nodes.forEach((n, i) => {
-      const arr = map.get(n.type) ?? [];
-      arr.push(i);
-      map.set(n.type, arr);
-    });
-    return map;
+  /** Per-node atlas cell (UV offset) and type tint, computed when nodes change, read every frame. */
+  const nodeAtlas = useMemo(() => {
+    const arr = new Float32Array(nodes.length * 2);
+    nodes.forEach((n, i) => atlasOffset(n.type, arr, i * 2));
+    return arr;
   }, [nodes]);
-
-  const types = useMemo(() => [...byType.keys()], [byType]);
+  const nodeTint = useMemo(() => {
+    const arr = new Float32Array(nodes.length * 3);
+    const c = new THREE.Color();
+    nodes.forEach((n, i) => typeColor(n.type, c).toArray(arr, i * 3));
+    return arr;
+  }, [nodes]);
+  /** Face geometry carries the per-instance atlas offset; rebuilt only when the count changes. */
+  const faceGeometry = useMemo(() => {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const attr = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(nodes.length, 1) * 2), 2);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aAtlas', attr);
+    return geo;
+  }, [nodes.length]);
+  useEffect(() => () => faceGeometry.dispose(), [faceGeometry]);
+  /** Far-to-near comparator, created once (sorting must not allocate per frame). */
+  const farFirst = useMemo(() => (a: number, b: number) => depthRef.current[b] - depthRef.current[a], []);
+  /** Pointer events on the face mesh report a draw slot: map it back to the node. */
+  const slotNode = (instanceId: number | undefined) =>
+    instanceId === undefined ? undefined : faceOrderRef.current[instanceId];
 
   const scales = useMemo(() => nodes.map((n) => priorityScale(n)), [nodes]);
   useEffect(() => {
@@ -528,14 +589,14 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     [edgeIndex],
   );
 
-  // per-instance type tint of glass + back border: computed when nodes change, never in useFrame
+  // per-instance type tint of the back border (node order): computed when nodes change, never in
+  // useFrame. The glass is re-tinted per frame because it is drawn in depth order (see useFrame).
   useEffect(() => {
+    const mesh = backBorderMeshRef.current;
+    if (!mesh) return;
     const c = new THREE.Color();
-    for (const mesh of [glassMeshRef.current, backBorderMeshRef.current]) {
-      if (!mesh) continue;
-      nodes.forEach((n, i) => mesh.setColorAt(i, typeColor(n.type, c)));
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    nodes.forEach((n, i) => mesh.setColorAt(i, typeColor(n.type, c)));
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [nodes]);
 
   useEffect(() => {
@@ -555,6 +616,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     if (cardScaleRef.current.length !== nodes.length) {
       cardPosRef.current = new Float32Array(nodes.length * 3);
       cardScaleRef.current = new Float32Array(nodes.length);
+      depthRef.current = new Float32Array(nodes.length);
+      nodeMatrixRef.current = new Float32Array(nodes.length * 16);
+      faceOrderRef.current = nodes.map((_, i) => i);
     }
   }, [nodes, targets]);
 
@@ -616,49 +680,84 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     const kh = 1 - Math.exp(-10 * delta);
     const khIn = 1 - Math.exp(-12 * delta);
     const khOut = 1 - Math.exp(-3 * delta);
-    for (const [type, indices] of byType) {
-      const mesh = typeMeshRefs.current.get(type);
-      if (!mesh) continue;
-      for (let inst = 0; inst < indices.length; inst++) {
-        const ni = indices[inst];
-        _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
-        let s = scales[ni] ?? 1.15;
-        const hoverTarget = ni === hoveredRef.current ? 1 : 0;
-        const khv = hoverTarget > hoverAnim[ni] ? khIn : khOut;
-        hoverAnim[ni] += (hoverTarget - hoverAnim[ni]) * khv;
-        // eased by hover progress so the growth is smooth, not a jump
-        s *= 1 + (HOVER_SCALE - 1) * hoverAnim[ni];
-        if (nodes[ni].id === selectedId) s *= SELECTED_SCALE;
-        _iconScale.set(s, s, 1);
-        // hover only: single-axis tilt + small lift toward the camera, both eased by hover progress
-        const h = hoverAnim[ni];
-        _tiltQuat.copy(_camQuat);
-        if (h > 1e-3) {
-          _localTilt.setFromAxisAngle(_tiltAxis, tiltAngle * h);
-          _tiltQuat.multiply(_localTilt);
-          _delta.copy(_camLocal).sub(_position).normalize();
-          _position.addScaledVector(_delta, HOVER_LIFT * h);
-        }
-        _matrix.compose(_position, _tiltQuat, _iconScale);
-        if (ni < cardScaleRef.current.length) {
-          cardPosRef.current[ni * 3] = _position.x;
-          cardPosRef.current[ni * 3 + 1] = _position.y;
-          cardPosRef.current[ni * 3 + 2] = _position.z;
-          cardScaleRef.current[ni] = s;
-        }
-        mesh.setMatrixAt(inst, _matrix);
-        glassMeshRef.current?.setMatrixAt(ni, _matrix);
-        backBorderMeshRef.current?.setMatrixAt(ni, _matrix);
+    // camera forward in cloud space: depth of each card for the far-to-near sort
+    _fwdLocal.set(0, 0, -1).applyQuaternion(_camQuat);
+    const depth = depthRef.current;
+    const nodeMatrix = nodeMatrixRef.current;
+    const ready = depth.length === nodes.length && nodeMatrix.length === nodes.length * 16;
+    for (let ni = 0; ni < nodes.length; ni++) {
+      _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
+      let s = scales[ni] ?? 1.15;
+      const hoverTarget = ni === hoveredRef.current ? 1 : 0;
+      const khv = hoverTarget > hoverAnim[ni] ? khIn : khOut;
+      hoverAnim[ni] += (hoverTarget - hoverAnim[ni]) * khv;
+      // eased by hover progress so the growth is smooth, not a jump
+      s *= 1 + (HOVER_SCALE - 1) * hoverAnim[ni];
+      if (nodes[ni].id === selectedId) s *= SELECTED_SCALE;
+      _iconScale.set(s, s, 1);
+      // hover only: single-axis tilt + small lift toward the camera, both eased by hover progress
+      const h = hoverAnim[ni];
+      _tiltQuat.copy(_camQuat);
+      if (h > 1e-3) {
+        _localTilt.setFromAxisAngle(_tiltAxis, tiltAngle * h);
+        _tiltQuat.multiply(_localTilt);
+        _delta.copy(_camLocal).sub(_position).normalize();
+        _position.addScaledVector(_delta, HOVER_LIFT * h);
       }
-      mesh.instanceMatrix.needsUpdate = true;
-      // InstancedMesh.raycast culls with a boundingSphere computed ONCE, lazily, on the first
-      // raycast. If that happened mid-animation (e.g. an early touch), cards that later moved
-      // outside it could never be hovered/clicked again. Drop it so the next raycast recomputes
-      // it from the current matrices (cost only when a pointer actually raycasts).
-      mesh.boundingSphere = null;
+      _matrix.compose(_position, _tiltQuat, _iconScale);
+      if (ni < cardScaleRef.current.length) {
+        cardPosRef.current[ni * 3] = _position.x;
+        cardPosRef.current[ni * 3 + 1] = _position.y;
+        cardPosRef.current[ni * 3 + 2] = _position.z;
+        cardScaleRef.current[ni] = s;
+      }
+      if (ready) {
+        _matrix.toArray(nodeMatrix, ni * 16);
+        depth[ni] = _delta.copy(_position).sub(_camLocal).dot(_fwdLocal);
+      }
+      // back border keeps node order (colours set when nodes change)
+      backBorderMeshRef.current?.setMatrixAt(ni, _matrix);
     }
-    if (glassMeshRef.current) glassMeshRef.current.instanceMatrix.needsUpdate = true;
     if (backBorderMeshRef.current) backBorderMeshRef.current.instanceMatrix.needsUpdate = true;
+
+    // Depth-correct composition (spec visual-language, laws F1–F3):
+    //  - faces far -> near, so a translucent face always veils what is really behind it;
+    //  - glass near -> far: its side walls write depth, so a nearer card's walls hide whatever
+    //    of a farther card lies behind them (more glass, more opacity), whatever the type.
+    const order = faceOrderRef.current;
+    const face = faceMeshRef.current;
+    const glass = glassMeshRef.current;
+    if (ready && order.length === nodes.length) {
+      order.sort(farFirst);
+      const atlasAttr = face?.geometry.getAttribute('aAtlas') as THREE.InstancedBufferAttribute | undefined;
+      for (let slot = 0; slot < order.length; slot++) {
+        const ni = order[slot];
+        if (face) {
+          _matrix.fromArray(nodeMatrix, ni * 16);
+          face.setMatrixAt(slot, _matrix);
+          atlasAttr?.setXY(slot, nodeAtlas[ni * 2], nodeAtlas[ni * 2 + 1]);
+        }
+        if (glass) {
+          const gi = order[order.length - 1 - slot];
+          _matrix.fromArray(nodeMatrix, gi * 16);
+          glass.setMatrixAt(slot, _matrix);
+          glass.setColorAt(slot, _tint.fromArray(nodeTint, gi * 3));
+        }
+      }
+      if (face) {
+        face.instanceMatrix.needsUpdate = true;
+        if (atlasAttr) atlasAttr.needsUpdate = true;
+        // InstancedMesh.raycast culls with a boundingSphere computed ONCE, lazily, on the first
+        // raycast. If that happened mid-animation (e.g. an early touch), cards that later moved
+        // outside it could never be hovered/clicked again. Drop it so the next raycast recomputes
+        // it from the current matrices (cost only when a pointer actually raycasts).
+        face.boundingSphere = null;
+      }
+      if (glass) {
+        glass.instanceMatrix.needsUpdate = true;
+        if (glass.instanceColor) glass.instanceColor.needsUpdate = true;
+      }
+    }
 
     // reflexo de luz: point light posicionada entre o nó hovered e a câmera,
     // intensidade acompanha o progresso do hover
@@ -714,17 +813,28 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   return (
     <group ref={cloudRef}>
       <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
-      {/* glass cards, one instance per node (index = node index), not pickable.
-          Draw order: back border -> glass fill -> icon face. */}
+      {/* glass cards, not pickable except the face. Draw order (spec visual-language F1–F3):
+          glass (near -> far, side walls write depth) -> back border -> faces (far -> near). */}
       <instancedMesh
         key={`border-${nodes.length}`}
         ref={backBorderMeshRef}
         args={[backBorderGeometry, undefined, nodes.length]}
         raycast={() => null}
         frustumCulled={false}
-        renderOrder={1}
+        renderOrder={2}
       >
-        <meshBasicMaterial map={backBorderTexture} transparent opacity={0.7} depthWrite={false} toneMapped={false} />
+        {/* after the glass walls: a farther card's back border is hidden behind a nearer card's
+            walls; polygonOffset wins the tie with the card's OWN wall rim, which ends on it */}
+        <meshBasicMaterial
+          map={backBorderTexture}
+          transparent
+          opacity={0.7}
+          depthWrite={false}
+          toneMapped={false}
+          polygonOffset
+          polygonOffsetFactor={-1}
+          polygonOffsetUnits={-4}
+        />
       </instancedMesh>
       <instancedMesh
         key={`glass-${nodes.length}`}
@@ -732,7 +842,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         args={[glassGeometry, undefined, nodes.length]}
         raycast={() => null}
         frustumCulled={false}
-        renderOrder={2}
+        renderOrder={1}
       >
         {/* glass: almost no diffuse (dark base x type tint), light comes from reflections.
             ExtrudeGeometry groups: 0 = flat caps (faint, keeps the icon dark), 1 = sides + rounded rim */}
@@ -747,9 +857,10 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           envMapIntensity={GLASS_CAP_ENV}
           depthWrite={false}
         />
-        {/* rim: additive, near-black base — it only ADDS its reflections, never covers what is
-            behind, so the edge reads as clear glass. Front side only: drawing the inner walls
-            too stacked two layers of light and the edge turned into a dense white band. */}
+        {/* rim: additive, near-black base — it ADDS its reflections, so the edge reads as clear
+            glass. It WRITES DEPTH (law F2: a wall is a long path through glass, so it hides what
+            lies behind it; the parallel faces stay see-through). Front side only: drawing the
+            inner walls too stacked two layers of light into a dense white band. */}
         <meshPhysicalMaterial
           attach="material-1"
           color="#0a0f1c"
@@ -763,22 +874,19 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           envMapIntensity={GLASS_EDGE_ENV}
           blending={THREE.AdditiveBlending}
           transparent
-          depthWrite={false}
+          depthWrite
         />
       </instancedMesh>
-      {types.map((type) => (
+      {/* all faces in one mesh, re-ordered far -> near every frame (instanceId = draw slot) */}
         <instancedMesh
-          key={`${type}:${byType.get(type)!.length}`}
-          args={[undefined, undefined, Math.max(byType.get(type)!.length, 1)]}
-          ref={(el) => {
-            if (el) typeMeshRefs.current.set(type, el);
-            else typeMeshRefs.current.delete(type);
-          }}
+          key={`faces-${nodes.length}`}
+          ref={faceMeshRef}
+          args={[faceGeometry, undefined, Math.max(nodes.length, 1)]}
           frustumCulled={false}
           renderOrder={3}
           onPointerOver={(e) => {
             e.stopPropagation();
-            const ni = byType.get(type)![e.instanceId ?? -1];
+            const ni = slotNode(e.instanceId);
             if (ni !== undefined) {
               hoveredRef.current = ni;
               cursorFlags.current.hover = true;
@@ -796,18 +904,18 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
               suppressClickRef.current = false;
               return;
             }
-            const ni = byType.get(type)![e.instanceId ?? -1];
+            const ni = slotNode(e.instanceId);
             if (ni !== undefined) selectNode(nodes[ni].id);
           }}
           onDoubleClick={(e) => {
             // double click on a space steps into it (its panel has the same "Open space" button)
             e.stopPropagation();
-            const ni = byType.get(type)![e.instanceId ?? -1];
+            const ni = slotNode(e.instanceId);
             if (ni !== undefined && nodes[ni].type === 'SPACE') enterSpace(nodes[ni].id);
           }}
           onPointerDown={(e) => {
             e.stopPropagation();
-            const ni = byType.get(type)![e.instanceId ?? -1];
+            const ni = slotNode(e.instanceId);
             if (ni === undefined) return;
             // a drag left over by another pointer (e.g. an interrupted touch) never blocks a new one
             if (dragRef.current.active) endDragRef.current(true);
@@ -857,7 +965,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
               pos[ni * 3 + 2] = _hit.z;
               return;
             }
-            const ni = byType.get(type)![e.instanceId ?? -1];
+            const ni = slotNode(e.instanceId);
             if (ni === undefined) return;
             const pos = positionsRef.current;
             _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
@@ -886,10 +994,10 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             endDragRef.current(true);
           }}
         >
-          <planeGeometry args={[1, 1]} />
           <meshStandardMaterial
-            map={getIconTexture(type)}
-            emissiveMap={getIconTexture(type)}
+            onBeforeCompile={addAtlasUv}
+            map={iconAtlas}
+            emissiveMap={iconAtlas}
             emissive="#ffffff"
             emissiveIntensity={0.75}
             roughness={0.42}
@@ -901,7 +1009,6 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
             depthWrite
           />
         </instancedMesh>
-      ))}
       <lineSegments ref={linesRef} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[edgePositions, 3]} />
