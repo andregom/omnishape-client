@@ -49,7 +49,8 @@
     "spaceItems_one": "{{count}} item dentro",
     "spaceItems_other": "{{count}} itens dentro",
     "createIn": "Será criado em {{space}}",
-    "newFromPreset": "Novo: {{label}}"
+    "newFromPreset": "Novo: {{label}}",
+    "plus15": "Somar 15 minutos a {{field}}"
   },
   "nodeType": {
     "TASK": "Tarefa",

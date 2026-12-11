@@ -315,7 +315,7 @@ export function parseNodeForm(
 }
 
 /**
- * Fills the empty `autoNow` fields of a type/kind with the current date/time (a new event
+ * Fills the empty date/time fields of a type/kind with the current date/time (a new node
  * starts "now" unless the user says otherwise). Returns the new values and which keys were
  * filled, so the UI can highlight them; fields the user already typed are never touched.
  */
@@ -328,11 +328,36 @@ export function autoFillNow(
   const next = { ...values };
   const filled: string[] = [];
   for (const spec of fieldsFor(type, kind)) {
-    if (!spec.autoNow || (next[spec.key] ?? '').trim()) continue;
+    // every date/time field starts at the moment of creation (user request 2026-12-11)
+    if ((spec.kind !== 'date' && spec.kind !== 'time') || (next[spec.key] ?? '').trim()) continue;
     if (spec.kind === 'date') next[spec.key] = todayInput(now);
     else if (spec.kind === 'time') next[spec.key] = nowTimeInput(now);
     else continue;
     filled.push(spec.key);
   }
   return { values: next, filled };
+}
+
+/**
+ * "+15 min" on a time field: adds `minutes` to it (empty = now), rolling its paired date
+ * (`startTime` -> `startDate`) over midnight when the type has that date field.
+ */
+export function plusMinutes(
+  type: NodeType,
+  kind: string | undefined,
+  values: Readonly<Record<string, string>>,
+  timeKey: string,
+  minutes: number,
+  now: Date = new Date(),
+): Record<string, string> {
+  const dateKey = timeKey.replace(/Time$/, 'Date');
+  const hasDate = dateKey !== timeKey && fieldsFor(type, kind).some((f) => f.key === dateKey);
+  const date = (hasDate && values[dateKey]?.trim()) || todayInput(now);
+  const time = values[timeKey]?.trim() || nowTimeInput(now);
+  const at = new Date(`${date}T${time}:00`);
+  if (Number.isNaN(at.getTime())) return { ...values };
+  at.setMinutes(at.getMinutes() + minutes);
+  const next = { ...values, [timeKey]: nowTimeInput(at) };
+  if (hasDate) next[dateKey] = todayInput(at);
+  return next;
 }

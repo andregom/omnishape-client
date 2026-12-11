@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ManageNode } from '../application/usecase/ManageNode';
 import {
   autoFillNow,
+  plusMinutes,
   checklistProgress,
   defaultKind,
   fieldsFor,
@@ -198,13 +199,24 @@ describe('autoFillNow', () => {
   const now = new Date(2026, 11, 11, 9, 5);
   it('an event starts now: start date and time filled, and reported for the highlight', () => {
     const r = autoFillNow(NodeType.EVENT, undefined, {}, now);
-    expect(r.values).toMatchObject({ startDate: '2026-12-11', startTime: '09:05' });
-    expect(r.filled).toEqual(['startDate', 'startTime']);
+    expect(r.values).toMatchObject({ startDate: '2026-12-11', startTime: '09:05', endDate: '2026-12-11', endTime: '09:05' });
+    expect(r.filled).toEqual(['startDate', 'startTime', 'endDate', 'endTime']);
   });
   it('never overwrites what the user typed; types without a start are untouched', () => {
     const r = autoFillNow(NodeType.EVENT, 'meeting', { startDate: '2027-01-02' }, now);
     expect(r.values.startDate).toBe('2027-01-02');
-    expect(r.filled).toEqual(['startTime']);
-    expect(autoFillNow(NodeType.TASK, undefined, {}, now).filled).toEqual([]);
+    expect(r.filled).toEqual(['startTime', 'endDate', 'endTime']);
+    expect(autoFillNow(NodeType.TASK, undefined, {}, now).values.dueDate).toBe('2026-12-11');
+  });
+});
+
+describe('plusMinutes (+15 min button)', () => {
+  it('adds 15 minutes and rolls the paired date over midnight', () => {
+    const r = plusMinutes(NodeType.EVENT, undefined, { startDate: '2026-12-11', startTime: '23:50' }, 'startTime', 15);
+    expect(r).toMatchObject({ startDate: '2026-12-12', startTime: '00:05' });
+  });
+  it('an empty time starts from now', () => {
+    const now = new Date(2026, 11, 11, 9, 5);
+    expect(plusMinutes(NodeType.EVENT, undefined, {}, 'endTime', 15, now)).toMatchObject({ endDate: '2026-12-11', endTime: '09:20' });
   });
 });

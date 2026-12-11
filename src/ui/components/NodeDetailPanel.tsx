@@ -13,6 +13,7 @@ import {
   NODE_KINDS,
   nowTimeInput,
   parseNodeForm,
+  plusMinutes,
   todayInput,
   toFormValues,
 } from '../../domain/model/NodeFields';
@@ -400,13 +401,31 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
               }
               const isPicker = spec.kind === 'date' || spec.kind === 'time';
               const quickFill = isPicker && (
-                <button
-                  type="button"
-                  onClick={() => setValue(spec.kind === 'date' ? todayInput() : nowTimeInput())}
-                  className="shrink-0 rounded px-1 text-[11px] text-sky-400 hover:bg-sky-500/10 hover:text-sky-300"
-                >
-                  {spec.kind === 'date' ? t('detail.today') : t('detail.now')}
-                </button>
+                <span className="flex shrink-0 items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setValue(spec.kind === 'date' ? todayInput() : nowTimeInput())}
+                    className="rounded px-1 text-[11px] text-sky-400 hover:bg-sky-500/10 hover:text-sky-300"
+                  >
+                    {spec.kind === 'date' ? t('detail.today') : t('detail.now')}
+                  </button>
+                  {spec.kind === 'time' && (
+                    <button
+                      type="button"
+                      aria-label={t('detail.plus15', { field: t(`field.${spec.key}`) })}
+                      onClick={() => {
+                        // +15 min, rolling the paired date over midnight; changed fields glow
+                        const next = plusMinutes(type, kind ?? undefined, fields, spec.key, 15);
+                        setFields(next);
+                        touch();
+                        setFlash(new Set(Object.keys(next).filter((k) => next[k] !== fields[k])));
+                      }}
+                      className="rounded px-1 text-[11px] font-medium text-sky-400 hover:bg-sky-500/10 hover:text-sky-300"
+                    >
+                      +15
+                    </button>
+                  )}
+                </span>
               );
               return (
                 <Field

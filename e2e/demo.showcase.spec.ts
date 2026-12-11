@@ -131,8 +131,13 @@ test('lifecycle: an event starts now; delete with undo; a space with content nee
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   });
-  await expect(page.getByLabel('Start date')).toHaveValue(today);
-  await expect(page.getByLabel('Start time')).not.toHaveValue('');
+  await expect(page.getByLabel('Start date', { exact: true })).toHaveValue(today);
+  await expect(page.getByLabel('Start time', { exact: true })).not.toHaveValue('');
+  // every date/time field starts now (end too), and "+15" adds a quarter hour
+  await expect(page.getByLabel('End date', { exact: true })).toHaveValue(today);
+  await page.getByLabel('Start time', { exact: true }).fill('10:00');
+  await page.getByRole('button', { name: 'Add 15 minutes to Start time' }).click();
+  await expect(page.getByLabel('Start time', { exact: true })).toHaveValue('10:15');
   await page.getByLabel('Title').fill('Dentist');
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(nodes).toHaveCount(16);
