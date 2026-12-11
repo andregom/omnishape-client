@@ -7,6 +7,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
+import { BlackHole } from './BlackHole';
 import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMinDistance } from '../focusTransform';
 import { labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
@@ -420,6 +421,15 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   // half the card diagonal (chip ~0.94 wide) times its priority scale
   const guardRadiusAt = useMemo(() => (i: number) => 0.7 * (scalesRef.current[i] ?? 1.15), []);
   const reducedMotion = useMemo(prefersReducedMotion, []);
+  /** Home screen (root, 3D cloud): the singularity sits at the cloud's centre (ROADMAP U.11). */
+  const home = currentSpaceId === null && layout === LayoutKind.CLOUD_3D;
+  const homeCentre = useMemo(() => {
+    const c = new THREE.Vector3();
+    cloudBounds([...targets.values()], c);
+    return c;
+  }, [targets]);
+  /** Seconds left of the slow "emerge from the singularity" glide (home only). */
+  const emergeRef = useRef(0);
 
   // a new layout, space or node count re-frames the camera (CameraRig): the cloud drops its focus.
   // 3D cloud: the orbit/zoom never takes the camera inside the cloud's bounding sphere.
@@ -622,10 +632,22 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     }
   }, [nodes, targets]);
 
+  // entering home: every card starts at the singularity and emerges (skipped with reduced motion)
+  useEffect(() => {
+    if (!home || reducedMotion) return;
+    const pos = positionsRef.current;
+    if (pos.length !== nodes.length * 3) return;
+    for (let i = 0; i < nodes.length; i++) homeCentre.toArray(pos, i * 3);
+    emergeRef.current = 3;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when arriving home / count changes
+  }, [home, nodes.length]);
+
   useFrame((state, delta) => {
     const pos = positionsRef.current;
     if (pos.length === 0) return;
-    const k = 1 - Math.exp(-5 * delta);
+    // arriving home, cards glide out of the singularity slowly; otherwise the usual pace
+    if (emergeRef.current > 0) emergeRef.current = Math.max(0, emergeRef.current - delta);
+    const k = 1 - Math.exp(-(emergeRef.current > 0 ? 1.4 : 5) * delta);
 
     // cloud glides toward the focus transform; everything below works in the cloud's local
     // (layout) space, so the camera is brought into it once per frame
@@ -813,6 +835,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   return (
     <group ref={cloudRef}>
       <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
+      {home && nodes.length > 0 && <BlackHole centre={homeCentre} animate={!reducedMotion} />}
       {/* glass cards, not pickable except the face. Draw order (spec visual-language F1–F3):
           glass (near -> far, side walls write depth) -> back border -> faces (far -> near). */}
       <instancedMesh
@@ -1098,6 +1121,11 @@ export function GraphCanvas() {
   const layout = useGraphStore((s) => s.layout);
   const selectNode = useGraphStore((s) => s.selectNode);
   const isOrbit = layout === LayoutKind.CLOUD_3D || layout === LayoutKind.DRAWER_PERSPECTIVE;
+  const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
+  const selectedId = useGraphStore((s) => s.selectedId);
+  // home: the camera circles slowly, so the realms seem to orbit the singularity
+  const orbitHome =
+    layout === LayoutKind.CLOUD_3D && currentSpaceId === null && selectedId === null && !prefersReducedMotion();
   return (
     <Canvas
       camera={{ position: [0, 4, 14], fov: 55 }}
@@ -1122,7 +1150,7 @@ export function GraphCanvas() {
         />
       )}
       {isOrbit ? (
-        <OrbitControls makeDefault enableDamping dampingFactor={0.08} />
+        <OrbitControls makeDefault enableDamping dampingFactor={0.08} autoRotate={orbitHome} autoRotateSpeed={0.35} />
       ) : (
         <MapControls makeDefault enableDamping dampingFactor={0.08} screenSpacePanning />
       )}
