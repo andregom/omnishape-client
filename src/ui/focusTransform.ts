@@ -43,6 +43,14 @@ export function cloudBounds(points: readonly Point[], centroidOut: THREE.Vector3
   return Math.sqrt(r2);
 }
 
+/**
+ * Farthest the camera may zoom out from the pivot (every layout): about twice the initial
+ * framing (CameraRig fits at ~2.5·r + 2.5), so the cloud never shrinks to a speck.
+ */
+export function orbitMaxDistance(radius: number): number {
+  return 4.5 * radius + 6;
+}
+
 /** Closest the orbit camera may get to the 3D cloud's centre without entering it. */
 export function orbitMinDistance(radius: number): number {
   return radius + NEAR_CLEARANCE;

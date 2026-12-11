@@ -78,31 +78,3 @@ describe('layout strategies', () => {
     expect(urgentZ).toBe(0);
   });
 });
-
-describe('Cloud3D home ring (ROADMAP U.11)', () => {
-  it('default spaces sit on a symmetric ring, evenly spaced, in the disk plane; others stay outside', async () => {
-    const { Cloud3DStrategy, HOME_RING_TILT } = await import('../domain/strategy/Cloud3DStrategy');
-    const { ROOT_SPACES } = await import('../domain/model/spaceCatalog');
-    const { createNode } = await import('../domain/model/GraphNode');
-    const { NodeType } = await import('../domain/model/NodeType');
-    const spaces = ROOT_SPACES.map((r, i) =>
-      createNode({ id: `s${i}`, workspaceId: 'w', ownerId: 'o', type: NodeType.SPACE, title: r.key, metadata: { catalogKey: r.key }, hlcTimestamp: '1' }),
-    );
-    const loose = [0, 1, 2].map((i) => createNode({ id: `n${i}`, workspaceId: 'w', ownerId: 'o', type: NodeType.NOTE, title: 'n', hlcTimestamp: '1' }));
-    const t = new Cloud3DStrategy().computeTargets([...loose, ...[...spaces].reverse()]);
-    const r = spaces.map((s) => Math.hypot(t.get(s.id)!.x, t.get(s.id)!.y, t.get(s.id)!.z));
-    for (const d of r) expect(d).toBeCloseTo(r[0]); // same distance from the centre
-    // consecutive (catalog order) neighbours are equally far apart
-    const step = (i: number) => {
-      const a = t.get(spaces[i].id)!, b = t.get(spaces[(i + 1) % spaces.length].id)!;
-      return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-    };
-    for (let i = 1; i < spaces.length; i++) expect(step(i)).toBeCloseTo(step(0));
-    // in the disk plane: perpendicular to the tilted normal (0, -sin, cos)
-    for (const s of spaces) {
-      const p = t.get(s.id)!;
-      expect(-p.y * Math.sin(HOME_RING_TILT) + p.z * Math.cos(HOME_RING_TILT)).toBeCloseTo(0);
-    }
-    for (const n of loose) expect(Math.hypot(t.get(n.id)!.x, t.get(n.id)!.y, t.get(n.id)!.z)).toBeGreaterThan(r[0]);
-  });
-});

@@ -338,5 +338,10 @@
     "above": "Above",
     "front": "In front",
     "below": "Below"
+  },
+  "backdrop": {
+    "label": "Backdrop",
+    "singularity": "Singularity",
+    "none": "None"
   }
 }

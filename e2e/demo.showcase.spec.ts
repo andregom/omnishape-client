@@ -19,6 +19,10 @@ test('demo build works offline and never calls the server', async ({ page }) => 
   await page.getByLabel('Names').selectOption('below');
   expect(await page.evaluate(async () => (await import('/src/ui/store/graphStore.ts')).useGraphStore.getState().labelPlacement)).toBe('below');
   await page.getByLabel('Names').selectOption('above');
+  // the home backdrop is optional (ROADMAP U.11)
+  await page.getByLabel('Backdrop').selectOption('none');
+  expect(await page.evaluate(async () => (await import('/src/ui/store/graphStore.ts')).useGraphStore.getState().homeBackdrop)).toBe('none');
+  await page.getByLabel('Backdrop').selectOption('singularity');
 
   // no auth UI and no sync in the showcase
   await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);

@@ -338,5 +338,10 @@
     "above": "Acima",
     "front": "Na frente",
     "below": "Abaixo"
+  },
+  "backdrop": {
+    "label": "Fundo",
+    "singularity": "Singularidade",
+    "none": "Nenhum"
   }
 }

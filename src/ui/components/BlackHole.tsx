@@ -2,7 +2,6 @@ import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { HOME_RING_TILT } from '../../domain/strategy/Cloud3DStrategy';
 
 /**
  * Home-screen singularity (ROADMAP U.11, spec visual-language): an event horizon (opaque, so
@@ -79,8 +78,8 @@ const jetGeometry = new THREE.CylinderGeometry(0.5, 0.07, JET_LENGTH, 32, 1, tru
   const uv = jetGeometry.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
 }
-/** Disk tilt = the home ring's plane (domain), so the default spaces orbit in the disk plane. */
-const DISK_TILT = HOME_RING_TILT;
+/** Disk tilt: a near-horizontal plane, seen slightly from above. */
+const DISK_TILT = -Math.PI / 2.35;
 
 const glowVertex = /* glsl */ `
   varying vec2 vUv;

@@ -8,7 +8,8 @@ import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { BlackHole } from './BlackHole';
-import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMinDistance } from '../focusTransform';
+import { resolveBackdrop } from '../../domain/model/Backdrop';
+import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMaxDistance, orbitMinDistance } from '../focusTransform';
 import { labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
 
@@ -382,6 +383,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     enabled: boolean;
     target: THREE.Vector3;
     minDistance: number;
+    maxDistance: number;
     update(): void;
     addEventListener(type: string, fn: () => void): void;
     removeEventListener(type: string, fn: () => void): void;
@@ -421,8 +423,14 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   // half the card diagonal (chip ~0.94 wide) times its priority scale
   const guardRadiusAt = useMemo(() => (i: number) => 0.7 * (scalesRef.current[i] ?? 1.15), []);
   const reducedMotion = useMemo(prefersReducedMotion, []);
-  /** Home screen (root, 3D cloud): the singularity sits at the cloud's centre (ROADMAP U.11). */
-  const home = currentSpaceId === null && layout === LayoutKind.CLOUD_3D;
+  /**
+   * Backdrop of the space shown (ROADMAP U.11): optional, the home screen follows the user's
+   * preference and a space may choose its own (resolveBackdrop). 3D cloud only.
+   */
+  const homeBackdrop = useGraphStore((s) => s.homeBackdrop);
+  const currentSpace = useGraphStore((s) => s.nodes.find((n) => n.id === s.currentSpaceId));
+  const home =
+    layout === LayoutKind.CLOUD_3D && resolveBackdrop(currentSpace, homeBackdrop) === 'singularity';
   const homeCentre = useMemo(() => {
     const c = new THREE.Vector3();
     cloudBounds([...targets.values()], c);
@@ -441,6 +449,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     if (controls) {
       const radius = cloudBounds([...useGraphStore.getState().targets.values()], _centroid);
       controls.minDistance = layout === LayoutKind.CLOUD_3D ? orbitMinDistance(radius) : 0;
+      controls.maxDistance = orbitMaxDistance(radius);
     }
   }, [layout, nodes.length, currentSpaceId, focusGoal, controls]);
 
@@ -475,6 +484,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     if (controls) {
       controls.target.copy(focusGoal.pivot);
       controls.minDistance = rotate ? orbitMinDistance(radius) : 0;
+      controls.maxDistance = Math.max(orbitMaxDistance(radius), controls.minDistance + 1);
       controls.update();
     }
     if (reducedMotion) {
@@ -1121,11 +1131,15 @@ export function GraphCanvas() {
   const layout = useGraphStore((s) => s.layout);
   const selectNode = useGraphStore((s) => s.selectNode);
   const isOrbit = layout === LayoutKind.CLOUD_3D || layout === LayoutKind.DRAWER_PERSPECTIVE;
-  const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
   const selectedId = useGraphStore((s) => s.selectedId);
-  // home: the camera circles slowly, so the realms seem to orbit the singularity
+  const homeBackdrop = useGraphStore((s) => s.homeBackdrop);
+  const currentSpace = useGraphStore((s) => s.nodes.find((n) => n.id === s.currentSpaceId));
+  // with the singularity backdrop the camera circles slowly, so the realms seem to orbit it
   const orbitHome =
-    layout === LayoutKind.CLOUD_3D && currentSpaceId === null && selectedId === null && !prefersReducedMotion();
+    layout === LayoutKind.CLOUD_3D &&
+    resolveBackdrop(currentSpace, homeBackdrop) === 'singularity' &&
+    selectedId === null &&
+    !prefersReducedMotion();
   return (
     <Canvas
       camera={{ position: [0, 4, 14], fov: 55 }}

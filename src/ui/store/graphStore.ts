@@ -11,6 +11,7 @@ import { rootSpaceId, SpaceLabels } from '../../application/usecase/SeedRootSpac
 import { IS_DEMO } from '../appMode';
 import i18n from '../i18n';
 import { LabelPlacement } from '../labelPlacement';
+import { BACKDROPS, BackdropKind } from '../../domain/model/Backdrop';
 import {
   graphRepository,
   isTauri,
@@ -37,6 +38,12 @@ const IDLE_MODE: GraphMode = IS_DEMO ? 'demo' : 'signedOut';
 const PREVIOUS_TITLES: Readonly<Record<string, readonly string[]>> = {
   homeAndChores: ['Home and Chores', 'Casa e Tarefas Domésticas'],
 };
+
+const BACKDROP_KEY = 'omnishape.homeBackdrop';
+function storedBackdrop(): BackdropKind {
+  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(BACKDROP_KEY) : null;
+  return (BACKDROPS as readonly string[]).includes(saved ?? '') ? (saved as BackdropKind) : 'singularity';
+}
 
 /** Default spaces/presets are stored as data in the language active when they are created. */
 const spaceLabels: SpaceLabels = {
@@ -116,6 +123,9 @@ interface GraphState {
   /** View preference: where node labels sit relative to the card (ui/labelPlacement.ts). */
   labelPlacement: LabelPlacement;
   setLabelPlacement(placement: LabelPlacement): void;
+  /** Home-screen backdrop preference (saved in the browser). Spaces may override it later. */
+  homeBackdrop: BackdropKind;
+  setHomeBackdrop(kind: BackdropKind): void;
   loadWorkspace(): Promise<void>;
   /** Switch to the authenticated user's workspace (no demo seed; sync enabled). */
   enterWorkspace(workspaceId: string, ownerId: string): Promise<void>;
@@ -262,9 +272,14 @@ export const useGraphStore = create<GraphState>((set, get) => {
     pinned: new Map(),
     labelPlacement: 'above',
     undo: null,
+    homeBackdrop: storedBackdrop(),
 
     setLabelPlacement(placement) {
       set({ labelPlacement: placement });
+    },
+    setHomeBackdrop(kind) {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(BACKDROP_KEY, kind);
+      set({ homeBackdrop: kind });
     },
     selectNode(id) {
       set((s) => ({

@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { resolveBackdrop } from '../domain/model/Backdrop';
+import { createNode } from '../domain/model/GraphNode';
+import { NodeType } from '../domain/model/NodeType';
+
+const space = (metadata: Record<string, unknown>) =>
+  createNode({ workspaceId: 'w', ownerId: 'o', type: NodeType.SPACE, title: 's', metadata, hlcTimestamp: '1' });
+
+describe('resolveBackdrop (optional, per-space ready)', () => {
+  it('home follows the user preference', () => {
+    expect(resolveBackdrop(undefined, 'singularity')).toBe('singularity');
+    expect(resolveBackdrop(undefined, 'none')).toBe('none');
+  });
+  it('a space uses its own choice; none by default or when unknown', () => {
+    expect(resolveBackdrop(space({ backdrop: 'singularity' }), 'none')).toBe('singularity');
+    expect(resolveBackdrop(space({}), 'singularity')).toBe('none');
+    expect(resolveBackdrop(space({ backdrop: 'nebula' }), 'singularity')).toBe('none');
+  });
+});
