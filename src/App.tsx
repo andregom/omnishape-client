@@ -11,6 +11,7 @@ import { IS_DEMO } from './ui/appMode';
 import { NodeDetailPanel } from './ui/components/NodeDetailPanel';
 import { SideNav } from './ui/components/SideNav';
 import { SpaceBreadcrumbs } from './ui/components/SpaceBreadcrumbs';
+import { SettingsMenu } from './ui/components/SettingsMenu';
 import { EmptySpaceHint } from './ui/components/EmptySpaceHint';
 import { UndoToast } from './ui/components/UndoToast';
 import { SyncPanel } from './ui/components/SyncPanel';
@@ -47,6 +48,7 @@ export default function App() {
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <GraphCanvas />
           <SpaceBreadcrumbs />
+          <SettingsMenu />
           <EmptySpaceHint />
           <UndoToast />
           <NodeA11yList />

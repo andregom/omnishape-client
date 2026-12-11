@@ -343,5 +343,15 @@
     "label": "Fundo",
     "singularity": "Singularidade",
     "none": "Nenhum"
+  },
+  "settings": {
+    "open": "Configurações",
+    "title": "Configurações",
+    "soon": "Em breve",
+    "backdrop": "Fundo",
+    "names": "Nomes",
+    "glass": "Vidro",
+    "motion": "Movimento",
+    "camera": "Câmera"
   }
 }

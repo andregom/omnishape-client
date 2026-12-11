@@ -43,3 +43,19 @@
     animation: none;
   }
 }
+
+/* Settings menu "whip": each item flicks out from the gear, overshoots slightly, settles. */
+@keyframes whip-in {
+  0% { opacity: 0; transform: translate(14px, -18px) rotate(-14deg) scale(0.7); }
+  60% { opacity: 1; transform: translate(-4px, 2px) rotate(4deg) scale(1.04); }
+  80% { transform: translate(1px, 0) rotate(-1.5deg) scale(0.99); }
+  100% { opacity: 1; transform: none; }
+}
+.whip-item {
+  opacity: 0;
+  transform-origin: top right;
+  animation: whip-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.25) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .whip-item { animation: none; opacity: 1; }
+}

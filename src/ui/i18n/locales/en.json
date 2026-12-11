@@ -343,5 +343,15 @@
     "label": "Backdrop",
     "singularity": "Singularity",
     "none": "None"
+  },
+  "settings": {
+    "open": "Settings",
+    "title": "Settings",
+    "soon": "Coming soon",
+    "backdrop": "Backdrop",
+    "names": "Names",
+    "glass": "Glass",
+    "motion": "Motion",
+    "camera": "Camera"
   }
 }
