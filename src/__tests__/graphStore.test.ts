@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NodeType } from '../domain/model/NodeType';
+import { presetsOf } from '../domain/model/Space';
 
 /** Store modes depend on the build flavor (ui/appMode.ts), so each test imports a fresh module graph. */
 async function freshStore(mode: 'demo' | 'app') {
@@ -60,6 +61,27 @@ describe('graphStore', () => {
     expect(store.getState().createDraft).toEqual({ type: 'EVENT', kind: 'class', metadata: { priority: 4 }, label: 'Workout' });
     store.getState().openCreate();
     expect(store.getState().createDraft).toBeNull();
+  });
+
+  it('shortcuts: a preset brings its title and items; editing a space shortcuts marks them as customized', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const home = store.getState().nodes.find((n) => n.metadata.catalogKey === 'homeAndChores')!;
+    const shopping = presetsOf(home).find((p) => p.id === 'shoppingList')!;
+    store.getState().openCreate(shopping);
+    const draft = store.getState().createDraft!;
+    expect(draft.title).toBeTruthy();
+    expect((draft.metadata.checklist as unknown[]).length).toBeGreaterThan(3);
+    // the draft is a copy: ticking an item in the form never edits the stored preset
+    expect(draft.metadata.checklist).not.toBe(shopping.defaults!.checklist);
+
+    const renamed = presetsOf(home).map((p) => (p.id === 'shoppingList' ? { ...p, label: 'Groceries' } : p));
+    await store.getState().setSpacePresets(home.id, renamed.filter((p) => p.id !== 'repair'));
+    const saved = store.getState().nodes.find((n) => n.id === home.id)!;
+    expect(saved.metadata.presetsCustomized).toBe(true);
+    expect(presetsOf(saved).map((p) => p.label)).toContain('Groceries');
+    expect(presetsOf(saved).map((p) => p.id)).not.toContain('repair');
+    expect(saved.title).toBe(home.title);
   });
 
   it('real app: starts signed out with an empty graph and refuses to sync', async () => {

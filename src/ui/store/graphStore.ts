@@ -33,10 +33,17 @@ export type GraphMode = 'demo' | 'signedOut' | 'workspace';
 
 const IDLE_MODE: GraphMode = IS_DEMO ? 'demo' : 'signedOut';
 
+/** Default titles of root spaces in older catalogs (every language): renamed on upgrade. */
+const PREVIOUS_TITLES: Readonly<Record<string, readonly string[]>> = {
+  homeAndChores: ['Home and Chores', 'Casa e Tarefas Domésticas'],
+};
+
 /** Default spaces/presets are stored as data in the language active when they are created. */
 const spaceLabels: SpaceLabels = {
   space: (key) => i18n.t(`nav.${key}`),
   preset: (id) => i18n.t(`preset.${id}`),
+  text: (key) => i18n.t(key),
+  previousTitles: (key) => PREVIOUS_TITLES[key] ?? [],
 };
 
 /**
@@ -53,6 +60,8 @@ export interface CreateDraft {
   readonly metadata: Readonly<Record<string, unknown>>;
   /** Preset label, shown as the form title ("New Workout"). */
   readonly label?: string;
+  /** Title the form starts with. */
+  readonly title?: string;
 }
 
 interface GraphState {
@@ -106,6 +115,11 @@ interface GraphState {
   /** Shows a space's content (null = root). Going up focuses the space you came out of. */
   enterSpace(id: string | null): void;
   releaseDraggedNode(id: string, pos: Vec3): Promise<void>;
+  /**
+   * Replaces a space's own presets (add, rename, remove, reorder). Marks them as the user's,
+   * so a newer default catalog never overwrites them (SeedRootSpaces.upgrade).
+   */
+  setSpacePresets(spaceId: string, presets: readonly SpacePreset[]): Promise<void>;
 }
 
 export const useGraphStore = create<GraphState>((set, get) => {
@@ -256,7 +270,13 @@ export const useGraphStore = create<GraphState>((set, get) => {
         selectedId: null,
         creating: true,
         createDraft: preset
-          ? { type: preset.type, kind: preset.kind, metadata: { ...preset.defaults }, label: preset.label }
+          ? {
+              type: preset.type,
+              kind: preset.kind,
+              metadata: structuredClone({ ...preset.defaults }),
+              label: preset.label,
+              title: preset.title,
+            }
           : null,
       });
     },
@@ -302,7 +322,9 @@ export const useGraphStore = create<GraphState>((set, get) => {
       // (same deterministic ids) or the user may have reorganised them already
       if (get().error === null && get().mode === 'workspace') {
         const created = await seedRootSpaces.execute(workspaceId, ownerId, spaceLabels);
-        if (created.length) {
+        // spaces seeded by an older version get the current default presets (unless edited)
+        const upgraded = created.length ? 0 : await seedRootSpaces.upgrade(workspaceId, spaceLabels);
+        if (created.length || upgraded) {
           set(view(await graphRepository.listNodes(workspaceId), get().currentSpaceId, true));
         }
       }
@@ -343,6 +365,19 @@ export const useGraphStore = create<GraphState>((set, get) => {
       const updated = await manageNode.update(node, changes);
       // keep a manual pin: a type change re-lays the node only on the next morph
       const nodes = get().nodes.map((n) => (n.id === id ? updated : n));
+      set(view(nodes, get().currentSpaceId, true));
+    },
+
+    async setSpacePresets(spaceId, presets) {
+      const space = get().nodes.find((n) => n.id === spaceId && isSpace(n));
+      if (!space) return;
+      const updated = await manageNode.update(space, {
+        type: space.type,
+        title: space.title,
+        contentMarkdown: space.contentMarkdown,
+        metadata: { ...space.metadata, presets: [...presets], presetsCustomized: true },
+      });
+      const nodes = get().nodes.map((n) => (n.id === spaceId ? updated : n));
       set(view(nodes, get().currentSpaceId, true));
     },
 

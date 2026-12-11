@@ -16,7 +16,7 @@ import {
   toFormValues,
 } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
-import { childCount, isSpace } from '../../domain/model/Space';
+import { childCount, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
 
 /** Same palette as the 3D icons (GraphCanvas TYPE_COLORS). */
@@ -231,7 +231,7 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
   const [kind, setKind] = useState<string | null>(() =>
     node ? kindOf(node.type, node.metadata) : draft ? (draft.kind ?? defaultKind(draft.type)) : null,
   );
-  const [title, setTitle] = useState(node?.title ?? '');
+  const [title, setTitle] = useState(node?.title ?? draft?.title ?? '');
   const [content, setContent] = useState(node?.contentMarkdown ?? '');
   const [fields, setFields] = useState<Record<string, string>>(() =>
     node
@@ -434,6 +434,33 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
         </Field>
       </fieldset>
 
+      {type && (
+        <SaveAsPreset
+          build={(label) => {
+            // a preset is the form as it is now; the title is optional in a preset
+            const result = parseNodeForm(
+              { type, kind: kind ?? undefined, title, contentMarkdown: content, fields },
+              {},
+              { partial: true },
+            );
+            if (!result.ok) {
+              setErrors(result.errors);
+              return null;
+            }
+            const { kind: k, ...defaults } = result.value.metadata;
+            return {
+              id: crypto.randomUUID(),
+              label,
+              type,
+              ...(typeof k === 'string' ? { kind: k } : {}),
+              ...(title.trim() ? { title: title.trim() } : {}),
+              ...(Object.keys(defaults).length ? { defaults } : {}),
+            };
+          }}
+          suggestedLabel={title.trim() || t(`nodeType.${type}`)}
+        />
+      )}
+
       {/* outside the disabled fieldset: Cancel must work before a type is chosen */}
       <div className="flex items-center justify-end gap-2">
         {saved && (
@@ -457,6 +484,86 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * "Save as shortcut": turns what is in the form into a preset of the space being shown, so
+ * the next one is a click away. Presets are edited where they are used (ADR-004 D6).
+ */
+function SaveAsPreset({ build, suggestedLabel }: { build(label: string): SpacePreset | null; suggestedLabel: string }) {
+  const { t } = useTranslation();
+  const nodes = useGraphStore((s) => s.nodes);
+  const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
+  const setSpacePresets = useGraphStore((s) => s.setSpacePresets);
+  const [label, setLabel] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const space = nodes.find((n) => n.id === currentSpaceId);
+  // presets belong to a space: at the root there is nowhere to keep one
+  if (!space) return null;
+
+  const save = async () => {
+    const name = label?.trim();
+    if (!name) return;
+    const preset = build(name);
+    if (!preset) return;
+    await setSpacePresets(space.id, [...presetsOf(space), preset]);
+    setLabel(null);
+    setSaved(true);
+  };
+
+  if (label === null) {
+    return (
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setLabel(suggestedLabel);
+            setSaved(false);
+          }}
+          className="rounded px-2 py-1 text-[11px] text-sky-400 hover:bg-sky-500/10 hover:text-sky-300"
+        >
+          {t('shortcut.saveAs', { space: space.title })}
+        </button>
+        {saved && (
+          <span role="status" className="text-[11px] text-emerald-400">
+            {t('shortcut.saved')}
+          </span>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2 rounded-md border border-slate-800 p-2">
+      <input
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            void save();
+          }
+          if (e.key === 'Escape') setLabel(null);
+        }}
+        aria-label={t('shortcut.name')}
+        className={inputClass}
+        autoFocus
+      />
+      <button
+        type="button"
+        onClick={() => void save()}
+        className="shrink-0 rounded bg-sky-600/90 px-2 py-1 text-[11px] font-medium text-white hover:bg-sky-500"
+      >
+        {t('shortcut.save')}
+      </button>
+      <button
+        type="button"
+        onClick={() => setLabel(null)}
+        className="shrink-0 rounded px-2 py-1 text-[11px] text-slate-400 hover:bg-slate-800"
+      >
+        {t('detail.cancel')}
+      </button>
+    </div>
   );
 }
 

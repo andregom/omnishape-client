@@ -2,38 +2,141 @@ import { NodeType } from './NodeType';
 
 /**
  * Default root spaces (the former fixed sidebar categories) and their starter presets
- * (ADR-004 D2/D6). Labels are NOT here: the caller translates `key`/preset `id` at seed
- * time and the result is stored as data, so the user can rename and edit them later.
+ * (ADR-004 D2/D6). Text is NOT here: the caller translates the keys at seed time and the
+ * result is stored as data in the space, so the user can rename, edit and delete it.
+ *
+ * A preset is meant to save typing, not just pick a type: it may bring a ready title
+ * (`presetTitle.<id>`) and checklist items (`presetItem.<id>.<item>`).
  */
 export interface PresetTemplate {
   readonly id: string;
   readonly type: NodeType;
   readonly kind?: string;
+  /** Untranslated metadata (priority…). */
   readonly defaults?: Readonly<Record<string, unknown>>;
+  /** The preset fills the title (translated from `presetTitle.<id>`). */
+  readonly titled?: boolean;
+  /** Checklist items (keys under `presetItem.<id>`), for `checklist` tasks. */
+  readonly items?: readonly string[];
 }
 
 export interface RootSpaceTemplate {
-  /** Stable key: drives the icon, the translated title and the deterministic id. */
+  /** Stable key: drives the icon, the translated title and the deterministic id. Never rename. */
   readonly key: string;
   readonly presets: readonly PresetTemplate[];
 }
 
+/**
+ * Bump when the default presets change: spaces still carrying untouched defaults from an
+ * older version get the new ones (SeedRootSpaces.upgrade); spaces the user edited keep theirs.
+ */
+export const CATALOG_VERSION = 2;
+
 export const ROOT_SPACES: readonly RootSpaceTemplate[] = [
+  {
+    key: 'health',
+    presets: [
+      { id: 'appointment', type: NodeType.EVENT, kind: 'appointment', defaults: { priority: 4 } },
+      { id: 'exam', type: NodeType.EVENT, kind: 'appointment', defaults: { priority: 4 } },
+      {
+        id: 'medication',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        defaults: { priority: 5 },
+        items: ['morning', 'afternoon', 'night'],
+      },
+      { id: 'symptoms', type: NodeType.NOTE, titled: true },
+      {
+        id: 'checkup',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        defaults: { priority: 3 },
+        items: ['bloodTest', 'dentist', 'eyes', 'vaccines'],
+      },
+    ],
+  },
+  {
+    key: 'exercises',
+    presets: [
+      {
+        id: 'strength',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        items: ['warmUp', 'squat', 'pushUp', 'row', 'plank'],
+      },
+      { id: 'cardio', type: NodeType.EVENT, kind: 'class', titled: true },
+      {
+        id: 'stretching',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        items: ['neck', 'shoulders', 'back', 'hamstrings', 'hips'],
+      },
+      { id: 'trainingPlan', type: NodeType.SPACE, kind: 'program', titled: true },
+    ],
+  },
+  {
+    key: 'homeAndChores',
+    presets: [
+      {
+        id: 'shoppingList',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        items: ['rice', 'beans', 'milk', 'eggs', 'fruit', 'coffee', 'cleaning'],
+      },
+      {
+        id: 'weeklyCleaning',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        items: ['kitchen', 'bathroom', 'floors', 'bedding', 'trash'],
+      },
+      {
+        id: 'bills',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        defaults: { priority: 4 },
+        items: ['rent', 'electricity', 'water', 'internet', 'phone'],
+      },
+      { id: 'repair', type: NodeType.TASK, defaults: { priority: 3 } },
+      { id: 'routine', type: NodeType.SPACE, kind: 'program' },
+    ],
+  },
   {
     key: 'personalDevelopment',
     presets: [
-      { id: 'goal', type: NodeType.TASK, defaults: { priority: 3 } },
+      { id: 'goal', type: NodeType.TASK, defaults: { priority: 4 } },
+      {
+        id: 'dailyHabits',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        items: ['meditate', 'read', 'water', 'planTomorrow'],
+      },
+      {
+        id: 'weeklyReview',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        items: ['wins', 'lessons', 'goals', 'nextWeek'],
+      },
       { id: 'course', type: NodeType.EVENT, kind: 'class' },
-      { id: 'reflection', type: NodeType.NOTE },
+      { id: 'journal', type: NodeType.NOTE, titled: true },
     ],
   },
   {
     key: 'professionalDashboard',
     presets: [
       { id: 'task', type: NodeType.TASK },
+      { id: 'deadline', type: NodeType.TASK, defaults: { priority: 5 } },
       { id: 'meeting', type: NodeType.EVENT, kind: 'meeting' },
-      { id: 'document', type: NodeType.DOCUMENT },
       { id: 'project', type: NodeType.SPACE, kind: 'project' },
+      { id: 'document', type: NodeType.DOCUMENT },
     ],
   },
   {
@@ -47,32 +150,17 @@ export const ROOT_SPACES: readonly RootSpaceTemplate[] = [
     ],
   },
   {
-    key: 'health',
-    presets: [
-      { id: 'appointment', type: NodeType.EVENT, kind: 'appointment', defaults: { priority: 4 } },
-      { id: 'medication', type: NodeType.TASK, kind: 'checklist' },
-    ],
-  },
-  {
-    key: 'exercises',
-    presets: [
-      { id: 'workout', type: NodeType.EVENT, kind: 'class' },
-      { id: 'routine', type: NodeType.TASK, kind: 'checklist' },
-    ],
-  },
-  {
-    key: 'homeAndChores',
-    presets: [
-      { id: 'shoppingList', type: NodeType.TASK, kind: 'checklist' },
-      { id: 'chore', type: NodeType.TASK },
-      { id: 'program', type: NodeType.SPACE, kind: 'program' },
-    ],
-  },
-  {
     key: 'dayToDayLife',
     presets: [
       { id: 'reminder', type: NodeType.TASK },
       { id: 'commitment', type: NodeType.EVENT, kind: 'appointment' },
+      {
+        id: 'errands',
+        type: NodeType.TASK,
+        kind: 'checklist',
+        titled: true,
+        items: ['bank', 'postOffice', 'pharmacy'],
+      },
       { id: 'note', type: NodeType.NOTE },
     ],
   },

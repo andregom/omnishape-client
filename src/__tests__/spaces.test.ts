@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SeedRootSpaces, rootSpaceId } from '../application/usecase/SeedRootSpaces';
+import { buildPreset, SeedRootSpaces, rootSpaceId } from '../application/usecase/SeedRootSpaces';
 import { ManageNode } from '../application/usecase/ManageNode';
 import { createNode, GraphNode } from '../domain/model/GraphNode';
 import { NodeType } from '../domain/model/NodeType';
 import { childCount, childrenOf, effectivePresets, presetsOf, spacePath, spaceTree } from '../domain/model/Space';
-import { ROOT_SPACES } from '../domain/model/spaceCatalog';
+import { CATALOG_VERSION, ROOT_SPACES } from '../domain/model/spaceCatalog';
 import { deterministicUuid } from '../domain/service/deterministicId';
 import { HlcClock } from '../domain/service/HlcClock';
 import { InMemoryGraphRepository } from '../infra/persistence/InMemoryGraphRepository';
@@ -79,7 +79,12 @@ describe('deterministicUuid', () => {
 });
 
 describe('SeedRootSpaces', () => {
-  const labels = { space: (k: string) => `S:${k}`, preset: (id: string) => `P:${id}` };
+  const labels = {
+    space: (k: string) => `S:${k}`,
+    preset: (id: string) => `P:${id}`,
+    text: (key: string) => `T:${key}`,
+    previousTitles: (k: string) => (k === 'homeAndChores' ? ['Home and Chores'] : []),
+  };
   function setup() {
     const repo = new InMemoryGraphRepository();
     const outbox = new InMemoryOutboxStore();
@@ -108,5 +113,58 @@ describe('SeedRootSpaces', () => {
     const { repo, seed } = setup();
     await repo.upsertNode(node('mine', NodeType.SPACE));
     expect(await seed.execute(W, 'o', labels)).toEqual([]);
+  });
+});
+
+describe('default presets are useful and editable (ADR-004 D6)', () => {
+  const labels = {
+    space: (k: string) => `S:${k}`,
+    preset: (id: string) => `P:${id}`,
+    text: (key: string) => `T:${key}`,
+    previousTitles: (k: string) => (k === 'homeAndChores' ? ['Home and Chores'] : []),
+  };
+  function setup() {
+    const repo = new InMemoryGraphRepository();
+    const manage = new ManageNode(repo, new InMemoryOutboxStore(), new HlcClock('t'));
+    return { repo, manage, seed: new SeedRootSpaces(repo, manage) };
+  }
+
+  it('every default space has at least 4 shortcuts; checklists come with items and a title', () => {
+    for (const space of ROOT_SPACES) expect(space.presets.length, space.key).toBeGreaterThanOrEqual(4);
+    const shopping = ROOT_SPACES.find((s) => s.key === 'homeAndChores')!.presets.find((p) => p.id === 'shoppingList')!;
+    const preset = buildPreset(shopping, labels);
+    expect(preset.title).toBe('T:presetTitle.shoppingList');
+    expect(preset.kind).toBe('checklist');
+    const items = preset.defaults!.checklist as { text: string; done: boolean }[];
+    expect(items[0]).toEqual({ id: 'item-0', text: 'T:presetItem.shoppingList.rice', done: false });
+    expect(items.every((i) => !i.done)).toBe(true);
+  });
+
+  it('upgrade: untouched old defaults get the new catalog and the new name; edited ones are kept', async () => {
+    const { repo, manage, seed } = setup();
+    const old = (key: string, title: string, extra: Record<string, unknown> = {}) =>
+      manage.create({
+        id: rootSpaceId(W, key),
+        workspaceId: W,
+        ownerId: 'o',
+        type: NodeType.SPACE,
+        title,
+        metadata: { kind: 'area', catalogKey: key, presets: [{ id: 'old', label: 'Old', type: 'TASK' }], ...extra },
+      });
+    await old('homeAndChores', 'Home and Chores');
+    await old('health', 'My health', { presetsCustomized: true });
+    await old('readings', 'Readings', { catalogVersion: CATALOG_VERSION });
+
+    expect(await seed.upgrade(W, labels)).toBe(2);
+    const byKey = async (k: string) => (await repo.listNodes(W)).find((n) => n.metadata.catalogKey === k)!;
+    const home = await byKey('homeAndChores');
+    expect(home.title).toBe('S:homeAndChores');
+    expect(presetsOf(home).map((p) => p.id)).toContain('weeklyCleaning');
+    const health = await byKey('health');
+    expect(health.title).toBe('My health'); // a title the user chose is never touched
+    expect(presetsOf(health).map((p) => p.id)).toEqual(['old']); // customized: kept
+    expect(health.metadata.catalogVersion).toBe(CATALOG_VERSION);
+    expect(presetsOf(await byKey('readings')).map((p) => p.id)).toEqual(['old']); // already current
+    expect(await seed.upgrade(W, labels)).toBe(0);
   });
 });

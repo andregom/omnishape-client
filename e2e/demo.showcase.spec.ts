@@ -64,9 +64,9 @@ test('spaces: the sidebar opens a space, its preset creates inside it, breadcrum
   await expect(nodes).toHaveCount(2);
 
   // nested space through the tree: Home and Chores › Cleaning holds the shopping list
-  await spaces.getByRole('button', { name: 'Home and Chores', exact: true }).click();
+  await spaces.getByRole('button', { name: 'Household', exact: true }).click();
   await spaces.getByRole('button', { name: 'Cleaning' }).click();
-  await expect(crumbs).toContainText('Home›Home and Chores›Cleaning');
+  await expect(crumbs).toContainText('Home›Household›Cleaning');
   await expect(nodes).toHaveText(['Shopping list']);
   // presets are inherited from the ancestors
   await expect(page.getByRole('button', { name: '+ Shopping list' })).toBeVisible();
@@ -74,4 +74,43 @@ test('spaces: the sidebar opens a space, its preset creates inside it, breadcrum
   // breadcrumbs go back up
   await crumbs.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(nodes).toHaveCount(15);
+});
+
+test('shortcuts: visible from the root, fill the form, and are editable in place', async ({ page }) => {
+  await page.goto('/');
+  const shortcuts = page.getByRole('region', { name: 'Shortcuts' });
+  // the root lists every space's shortcuts: no need to open each space to find them
+  await expect(shortcuts.getByRole('button', { name: '+ Medication' })).toBeVisible({ timeout: 20_000 });
+  await expect(shortcuts.getByRole('button', { name: '+ Strength workout' })).toBeVisible();
+  await expect(shortcuts.getByRole('button', { name: '+ Weekly cleaning' })).toBeVisible();
+  await expect(shortcuts.getByRole('button', { name: '+ Daily habits' })).toBeVisible();
+
+  // a root shortcut opens its space and a form that already has a title and the items
+  await shortcuts.getByRole('button', { name: '+ Strength workout' }).click();
+  const crumbs = page.getByRole('navigation', { name: 'Current space' });
+  await expect(crumbs).toContainText('Home›Exercises', { timeout: 20_000 });
+  await expect(page.getByLabel('Title')).toHaveValue('Strength workout');
+  await expect(page.getByRole('checkbox', { name: 'Squats · 3×12' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem')).toHaveText(['Strength workout']);
+
+  // edit in place: rename and remove, saved in the space
+  const here = page.getByRole('region', { name: 'Shortcuts · Exercises' });
+  await here.getByRole('button', { name: 'Edit' }).click();
+  const cardio = here.getByRole('textbox', { name: 'Rename Cardio' });
+  await cardio.fill('Run');
+  await cardio.press('Enter'); // saved on Enter/blur
+  await here.getByRole('button', { name: 'Remove Stretching' }).click();
+  await here.getByRole('button', { name: 'Done' }).click();
+  await expect(here.getByRole('button', { name: '+ Run' })).toBeVisible();
+  await expect(here.getByRole('button', { name: '+ Stretching' })).toHaveCount(0);
+
+  // "save as shortcut": the form as it is becomes a new shortcut of this space
+  await page.getByRole('button', { name: '+ Node' }).click();
+  await page.getByText('Event', { exact: true }).click();
+  await page.getByLabel('Title').fill('Swimming');
+  await page.getByRole('button', { name: 'Save as shortcut in Exercises' }).click();
+  await page.getByRole('textbox', { name: 'Shortcut name' }).fill('Swim');
+  await page.getByRole('textbox', { name: 'Shortcut name' }).press('Enter');
+  await expect(here.getByRole('button', { name: '+ Swim' })).toBeVisible();
 });

@@ -5,14 +5,15 @@
     "readings": "Readings",
     "health": "Health",
     "exercises": "Exercises",
-    "homeAndChores": "Home and Chores",
+    "homeAndChores": "Household",
     "dayToDayLife": "Day to Day Life",
     "root": "Home",
     "spaces": "Spaces",
-    "presets": "Create here",
+    "presets": "Shortcuts",
     "breadcrumbs": "Current space",
     "expand": "Expand {{space}}",
-    "collapse": "Collapse {{space}}"
+    "collapse": "Collapse {{space}}",
+    "presetsIn": "Shortcuts · {{space}}"
   },
   "language": {
     "label": "Language",
@@ -167,7 +168,7 @@
   },
   "preset": {
     "goal": "Goal",
-    "course": "Course",
+    "course": "Course / class",
     "reflection": "Reflection",
     "task": "Task",
     "meeting": "Meeting",
@@ -178,17 +179,32 @@
     "academicWork": "Academic paper",
     "quote": "Quote",
     "author": "Author",
-    "appointment": "Appointment",
+    "appointment": "Doctor appointment",
     "medication": "Medication",
     "workout": "Workout",
-    "routine": "Workout routine",
+    "routine": "Routine (program)",
     "shoppingList": "Shopping list",
     "chore": "Chore",
     "program": "Program",
     "reminder": "Reminder",
     "commitment": "Commitment",
     "note": "Note",
-    "space": "Subspace"
+    "space": "Subspace",
+    "exam": "Medical exam",
+    "symptoms": "Symptom log",
+    "checkup": "Yearly check-up",
+    "strength": "Strength workout",
+    "cardio": "Cardio",
+    "stretching": "Stretching",
+    "trainingPlan": "Training plan",
+    "weeklyCleaning": "Weekly cleaning",
+    "bills": "Monthly bills",
+    "repair": "Repair / maintenance",
+    "dailyHabits": "Daily habits",
+    "weeklyReview": "Weekly review",
+    "journal": "Journal entry",
+    "deadline": "Deadline",
+    "errands": "Errands"
   },
   "demo": {
     "book": "Clean Architecture",
@@ -198,6 +214,103 @@
       "detergent": "Detergent",
       "sponges": "Sponges",
       "trashBags": "Trash bags"
+    }
+  },
+  "shortcut": {
+    "saveAs": "Save as shortcut in {{space}}",
+    "saved": "Shortcut saved",
+    "name": "Shortcut name",
+    "save": "Save",
+    "rename": "Rename {{preset}}",
+    "moveUp": "Move {{preset}} up",
+    "moveDown": "Move {{preset}} down",
+    "remove": "Remove {{preset}}",
+    "edit": "Edit",
+    "done": "Done",
+    "editHint": "Saved in the space that owns it",
+    "noneAtRoot": "Open a space to create shortcuts there."
+  },
+  "presetTitle": {
+    "medication": "Medication of the day",
+    "symptoms": "How I feel today",
+    "checkup": "Yearly check-up",
+    "strength": "Strength workout",
+    "cardio": "Cardio · 30 min",
+    "stretching": "Stretching · 10 min",
+    "trainingPlan": "Training plan",
+    "shoppingList": "Shopping list",
+    "weeklyCleaning": "Weekly cleaning",
+    "bills": "Monthly bills",
+    "dailyHabits": "Daily habits",
+    "weeklyReview": "Weekly review",
+    "journal": "Journal",
+    "errands": "Errands"
+  },
+  "presetItem": {
+    "medication": {
+      "morning": "Morning dose",
+      "afternoon": "Afternoon dose",
+      "night": "Night dose"
+    },
+    "checkup": {
+      "bloodTest": "Blood test",
+      "dentist": "Dentist",
+      "eyes": "Eye exam",
+      "vaccines": "Vaccines up to date"
+    },
+    "strength": {
+      "warmUp": "Warm-up · 5 min",
+      "squat": "Squats · 3×12",
+      "pushUp": "Push-ups · 3×10",
+      "row": "Rows · 3×12",
+      "plank": "Plank · 3×30 s"
+    },
+    "stretching": {
+      "neck": "Neck",
+      "shoulders": "Shoulders",
+      "back": "Lower back",
+      "hamstrings": "Hamstrings",
+      "hips": "Hips"
+    },
+    "shoppingList": {
+      "rice": "Rice",
+      "beans": "Beans",
+      "milk": "Milk",
+      "eggs": "Eggs",
+      "fruit": "Fruit",
+      "coffee": "Coffee",
+      "cleaning": "Cleaning products"
+    },
+    "weeklyCleaning": {
+      "kitchen": "Kitchen",
+      "bathroom": "Bathroom",
+      "floors": "Vacuum / mop floors",
+      "bedding": "Change bedding",
+      "trash": "Take out the trash"
+    },
+    "bills": {
+      "rent": "Rent",
+      "electricity": "Electricity",
+      "water": "Water",
+      "internet": "Internet",
+      "phone": "Phone"
+    },
+    "dailyHabits": {
+      "meditate": "Meditate · 10 min",
+      "read": "Read · 20 pages",
+      "water": "Drink 2 L of water",
+      "planTomorrow": "Plan tomorrow"
+    },
+    "weeklyReview": {
+      "wins": "What went well",
+      "lessons": "What to improve",
+      "goals": "Check my goals",
+      "nextWeek": "Plan next week"
+    },
+    "errands": {
+      "bank": "Bank",
+      "postOffice": "Post office",
+      "pharmacy": "Pharmacy"
     }
   }
 }

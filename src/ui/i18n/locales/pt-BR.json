@@ -5,14 +5,15 @@
     "readings": "Leituras",
     "health": "Saúde",
     "exercises": "Exercícios",
-    "homeAndChores": "Casa e Tarefas Domésticas",
+    "homeAndChores": "Casa",
     "dayToDayLife": "Vida Cotidiana",
     "root": "Início",
     "spaces": "Espaços",
-    "presets": "Criar aqui",
+    "presets": "Atalhos",
     "breadcrumbs": "Espaço atual",
     "expand": "Expandir {{space}}",
-    "collapse": "Recolher {{space}}"
+    "collapse": "Recolher {{space}}",
+    "presetsIn": "Atalhos · {{space}}"
   },
   "language": {
     "label": "Idioma",
@@ -167,7 +168,7 @@
   },
   "preset": {
     "goal": "Meta",
-    "course": "Curso",
+    "course": "Curso / aula",
     "reflection": "Reflexão",
     "task": "Tarefa",
     "meeting": "Reunião",
@@ -178,17 +179,32 @@
     "academicWork": "Trabalho acadêmico",
     "quote": "Citação",
     "author": "Autor",
-    "appointment": "Consulta",
+    "appointment": "Consulta médica",
     "medication": "Medicação",
     "workout": "Treino",
-    "routine": "Série de treino",
+    "routine": "Rotina (programa)",
     "shoppingList": "Lista de compras",
     "chore": "Afazer",
     "program": "Programa",
     "reminder": "Lembrete",
     "commitment": "Compromisso",
     "note": "Nota",
-    "space": "Subespaço"
+    "space": "Subespaço",
+    "exam": "Exame",
+    "symptoms": "Registro de sintomas",
+    "checkup": "Check-up anual",
+    "strength": "Treino de força",
+    "cardio": "Cardio",
+    "stretching": "Alongamento",
+    "trainingPlan": "Plano de treino",
+    "weeklyCleaning": "Faxina semanal",
+    "bills": "Contas do mês",
+    "repair": "Conserto / manutenção",
+    "dailyHabits": "Hábitos do dia",
+    "weeklyReview": "Revisão semanal",
+    "journal": "Diário",
+    "deadline": "Prazo de entrega",
+    "errands": "Recados na rua"
   },
   "demo": {
     "book": "Arquitetura Limpa",
@@ -198,6 +214,103 @@
       "detergent": "Detergente",
       "sponges": "Esponjas",
       "trashBags": "Sacos de lixo"
+    }
+  },
+  "shortcut": {
+    "saveAs": "Salvar como atalho em {{space}}",
+    "saved": "Atalho salvo",
+    "name": "Nome do atalho",
+    "save": "Salvar",
+    "rename": "Renomear {{preset}}",
+    "moveUp": "Subir {{preset}}",
+    "moveDown": "Descer {{preset}}",
+    "remove": "Remover {{preset}}",
+    "edit": "Editar",
+    "done": "Concluir",
+    "editHint": "Salvo no espaço dono do atalho",
+    "noneAtRoot": "Abra um espaço para criar atalhos nele."
+  },
+  "presetTitle": {
+    "medication": "Medicação do dia",
+    "symptoms": "Como me sinto hoje",
+    "checkup": "Check-up anual",
+    "strength": "Treino de força",
+    "cardio": "Cardio · 30 min",
+    "stretching": "Alongamento · 10 min",
+    "trainingPlan": "Plano de treino",
+    "shoppingList": "Lista de compras",
+    "weeklyCleaning": "Faxina semanal",
+    "bills": "Contas do mês",
+    "dailyHabits": "Hábitos do dia",
+    "weeklyReview": "Revisão semanal",
+    "journal": "Diário",
+    "errands": "Recados na rua"
+  },
+  "presetItem": {
+    "medication": {
+      "morning": "Dose da manhã",
+      "afternoon": "Dose da tarde",
+      "night": "Dose da noite"
+    },
+    "checkup": {
+      "bloodTest": "Exame de sangue",
+      "dentist": "Dentista",
+      "eyes": "Oftalmologista",
+      "vaccines": "Vacinas em dia"
+    },
+    "strength": {
+      "warmUp": "Aquecimento · 5 min",
+      "squat": "Agachamento · 3×12",
+      "pushUp": "Flexão · 3×10",
+      "row": "Remada · 3×12",
+      "plank": "Prancha · 3×30 s"
+    },
+    "stretching": {
+      "neck": "Pescoço",
+      "shoulders": "Ombros",
+      "back": "Lombar",
+      "hamstrings": "Posterior de coxa",
+      "hips": "Quadril"
+    },
+    "shoppingList": {
+      "rice": "Arroz",
+      "beans": "Feijão",
+      "milk": "Leite",
+      "eggs": "Ovos",
+      "fruit": "Frutas",
+      "coffee": "Café",
+      "cleaning": "Produtos de limpeza"
+    },
+    "weeklyCleaning": {
+      "kitchen": "Cozinha",
+      "bathroom": "Banheiro",
+      "floors": "Aspirar / passar pano",
+      "bedding": "Trocar roupa de cama",
+      "trash": "Tirar o lixo"
+    },
+    "bills": {
+      "rent": "Aluguel",
+      "electricity": "Luz",
+      "water": "Água",
+      "internet": "Internet",
+      "phone": "Celular"
+    },
+    "dailyHabits": {
+      "meditate": "Meditar · 10 min",
+      "read": "Ler · 20 páginas",
+      "water": "Beber 2 L de água",
+      "planTomorrow": "Planejar o amanhã"
+    },
+    "weeklyReview": {
+      "wins": "O que deu certo",
+      "lessons": "O que melhorar",
+      "goals": "Revisar minhas metas",
+      "nextWeek": "Planejar a próxima semana"
+    },
+    "errands": {
+      "bank": "Banco",
+      "postOffice": "Correios",
+      "pharmacy": "Farmácia"
     }
   }
 }

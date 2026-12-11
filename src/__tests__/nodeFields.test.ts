@@ -177,3 +177,18 @@ describe('node kinds (ADR-004 D4)', () => {
     expect(checklistProgress('nonsense')).toEqual({ done: 0, total: 0 });
   });
 });
+
+describe('partial parse (space presets are templates)', () => {
+  it('required fields and title may stay empty; filled fields must still be valid', () => {
+    const empty = parseNodeForm({ type: NodeType.EVENT, title: '', contentMarkdown: '', fields: {} }, {}, { partial: true });
+    expect(empty.ok).toBe(true);
+    const bad = parseNodeForm(
+      { type: NodeType.EVENT, title: '', contentMarkdown: '', fields: { priority: '9' } },
+      {},
+      { partial: true },
+    );
+    expect(bad.ok ? null : bad.errors).toEqual({ priority: 'outOfRange' });
+    // a real node still requires them
+    expect(parseNodeForm({ type: NodeType.EVENT, title: '', contentMarkdown: '', fields: {} }).ok).toBe(false);
+  });
+});

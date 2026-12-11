@@ -14,8 +14,16 @@ export interface SpacePreset {
   readonly type: NodeType;
   /** Subtype (NodeFields NODE_KINDS); omitted = the type's default kind. */
   readonly kind?: string;
-  /** Metadata the new node starts with (priority, tags…). */
+  /** Title the new node starts with ("Shopping list"); empty = the user types it. */
+  readonly title?: string;
+  /** Metadata the new node starts with (priority, checklist items…). */
   readonly defaults?: Readonly<Record<string, unknown>>;
+}
+
+/** A preset offered in a space, with the space that owns it (where an edit must be saved). */
+export interface PresetEntry {
+  readonly preset: SpacePreset;
+  readonly spaceId: string;
 }
 
 const NODE_TYPES: ReadonlySet<string> = new Set(Object.values(NodeType));
@@ -38,6 +46,7 @@ export function presetsOf(space: GraphNode): SpacePreset[] {
       label: r.label,
       type: r.type as NodeType,
       kind: typeof r.kind === 'string' ? r.kind : undefined,
+      title: typeof r.title === 'string' && r.title ? r.title : undefined,
       defaults:
         r.defaults && typeof r.defaults === 'object' && !Array.isArray(r.defaults)
           ? (r.defaults as Record<string, unknown>)
@@ -111,14 +120,19 @@ export function spaceTree(nodes: readonly GraphNode[]): SpaceTreeItem[] {
  * space overrides an ancestor's preset with the same id (ADR-004 D6).
  */
 export function effectivePresets(nodes: readonly GraphNode[], spaceId: string | null): SpacePreset[] {
+  return presetEntries(nodes, spaceId).map((e) => e.preset);
+}
+
+/** Same as effectivePresets, keeping which space owns each preset. */
+export function presetEntries(nodes: readonly GraphNode[], spaceId: string | null): PresetEntry[] {
   const path = spacePath(nodes, spaceId);
   const seen = new Set<string>();
-  const result: SpacePreset[] = [];
+  const result: PresetEntry[] = [];
   for (let i = path.length - 1; i >= 0; i--) {
     for (const preset of presetsOf(path[i])) {
       if (seen.has(preset.id)) continue;
       seen.add(preset.id);
-      result.push(preset);
+      result.push({ preset, spaceId: path[i].id });
     }
   }
   return result;

@@ -224,9 +224,9 @@ export function toFormValues(
 }
 
 /** Parses one field; `undefined` value = left empty (key omitted from metadata). */
-function parseField(spec: FieldSpec, raw: string): { value?: unknown; error?: FieldError } {
+function parseField(spec: FieldSpec, raw: string, partial = false): { value?: unknown; error?: FieldError } {
   const text = raw.trim();
-  if (!text) return spec.required ? { error: 'required' } : {};
+  if (!text) return spec.required && !partial ? { error: 'required' } : {};
   switch (spec.kind) {
     case 'number': {
       const n = Number(text);
@@ -256,7 +256,7 @@ function parseField(spec: FieldSpec, raw: string): { value?: unknown; error?: Fi
         return {};
       }
       const items = parseChecklist(raw);
-      return items.length ? { value: items } : spec.required ? { error: 'required' } : {};
+      return items.length ? { value: items } : spec.required && !partial ? { error: 'required' } : {};
     }
     default:
       return { value: text };
@@ -270,10 +270,16 @@ function parseField(spec: FieldSpec, raw: string): { value?: unknown; error?: Fi
 export function parseNodeForm(
   input: NodeFormInput,
   previous: Readonly<Record<string, unknown>> = {},
+  /**
+   * Partial = a template (a space preset): required fields may stay empty, to be filled when
+   * the preset is used; what IS filled must still be valid.
+   */
+  options: { partial?: boolean } = {},
 ): ParseResult {
+  const partial = options.partial === true;
   const errors: Record<string, FieldError> = {};
   const title = input.title.trim();
-  if (!title) errors.title = 'required';
+  if (!title && !partial) errors.title = 'required';
 
   const metadata: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(previous)) {
@@ -283,13 +289,13 @@ export function parseNodeForm(
   // the default kind is implicit: nodes created before kinds existed look the same
   if (kind !== defaultKind(input.type)) metadata.kind = kind;
   for (const spec of fieldsFor(input.type, kind)) {
-    const { value, error } = parseField(spec, input.fields[spec.key] ?? '');
+    const { value, error } = parseField(spec, input.fields[spec.key] ?? '', partial);
     if (error) errors[spec.key] = error;
     else if (value !== undefined) metadata[spec.key] = value;
   }
 
   const hasEnd = metadata.endDate !== undefined || metadata.endTime !== undefined;
-  if (input.type === NodeType.EVENT && hasEnd && Object.keys(errors).length === 0) {
+  if (input.type === NodeType.EVENT && hasEnd && metadata.startDate !== undefined && Object.keys(errors).length === 0) {
     const startDate = metadata.startDate as string;
     const endDate = (metadata.endDate as string | undefined) ?? startDate;
     // ISO-shaped strings compare chronologically; a missing start time is the start of the
