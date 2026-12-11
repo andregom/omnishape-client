@@ -124,14 +124,15 @@ describe('graphStore', () => {
     const store = await freshStore('demo');
     await store.getState().loadWorkspace();
     const home = store.getState().nodes.find((n) => n.metadata.catalogKey === 'homeAndChores')!;
-    const program = store.getState().nodes.find((n) => n.parentId === home.id)!;
-    store.getState().enterSpace(home.id);
-    await store.getState().deleteNode(home.id, 'moveContentUp');
-    expect(store.getState().currentSpaceId).toBeNull(); // the shown space went away: its parent
-    expect(store.getState().nodes.find((n) => n.id === program.id)!.parentId).toBeNull();
+    const program = store.getState().nodes.find((n) => n.parentId === home.id)!; // a regular space
+    const list = store.getState().nodes.find((n) => n.parentId === program.id)!;
+    store.getState().enterSpace(program.id);
+    await store.getState().deleteNode(program.id, 'moveContentUp');
+    expect(store.getState().currentSpaceId).toBe(home.id); // the shown space went away: its parent
+    expect(store.getState().nodes.find((n) => n.id === list.id)!.parentId).toBe(home.id);
     await store.getState().undoDelete();
-    expect(store.getState().nodes.find((n) => n.id === program.id)!.parentId).toBe(home.id);
-    expect(store.getState().currentSpaceId).toBe(home.id);
+    expect(store.getState().nodes.find((n) => n.id === list.id)!.parentId).toBe(program.id);
+    expect(store.getState().currentSpaceId).toBe(program.id);
   });
 
   it('delete: cascade removes every level inside, and undo restores all of it', async () => {
@@ -139,12 +140,27 @@ describe('graphStore', () => {
     await store.getState().loadWorkspace();
     const before = store.getState().nodes.length;
     const home = store.getState().nodes.find((n) => n.metadata.catalogKey === 'homeAndChores')!;
-    await store.getState().deleteNode(home.id, 'cascade');
-    // the space, its program and the shopping list inside the program
-    expect(store.getState().nodes.length).toBe(before - 3);
-    expect(store.getState().undo!.count).toBe(3);
+    const program = store.getState().nodes.find((n) => n.parentId === home.id)!;
+    await store.getState().deleteNode(program.id, 'cascade');
+    // the program and the shopping list inside it
+    expect(store.getState().nodes.length).toBe(before - 2);
+    expect(store.getState().undo!.count).toBe(2);
     await store.getState().undoDelete();
     expect(store.getState().nodes.length).toBe(before);
+  });
+
+  it('default spaces: never deleted, only disabled (hidden, content kept) and enabled again', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const health = store.getState().nodes.find((n) => n.metadata.catalogKey === 'health')!;
+    await expect(store.getState().deleteNode(health.id)).rejects.toThrow('only be disabled');
+    store.getState().enterSpace(health.id);
+    await store.getState().setSpaceDisabled(health.id, true);
+    expect(store.getState().currentSpaceId).toBeNull(); // shown space disabled: back to its parent
+    expect(store.getState().visibleNodes.some((n) => n.id === health.id)).toBe(false);
+    expect(store.getState().nodes.find((n) => n.id === health.id)!.deleted).toBe(false);
+    await store.getState().setSpaceDisabled(health.id, false);
+    expect(store.getState().visibleNodes.some((n) => n.id === health.id)).toBe(true);
   });
 });
 

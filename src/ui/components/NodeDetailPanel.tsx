@@ -18,7 +18,7 @@ import {
   toFormValues,
 } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
-import { canChangeType, childCount, descendantsOf, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
+import { canChangeType, childCount, descendantsOf, isDefaultSpace, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
 
 /** Same palette as the 3D icons (GraphCanvas TYPE_COLORS). */
@@ -615,6 +615,7 @@ function SaveAsPreset({ build, suggestedLabel }: { build(label: string): SpacePr
  */
 function DeleteNode({ node }: { node: GraphNode }) {
   const { t } = useTranslation();
+  const setSpaceDisabled = useGraphStore((s) => s.setSpaceDisabled);
   const nodes = useGraphStore((s) => s.nodes);
   const deleteNode = useGraphStore((s) => s.deleteNode);
   const [open, setOpen] = useState(false);
@@ -625,6 +626,21 @@ function DeleteNode({ node }: { node: GraphNode }) {
   const danger =
     'rounded px-2.5 py-1 text-xs font-medium text-red-200 bg-red-600/70 hover:bg-red-500 disabled:opacity-40 disabled:hover:bg-red-600/70';
 
+  // default spaces of the home screen: disabled, never deleted (content kept, reversible)
+  if (isDefaultSpace(node)) {
+    return (
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-800 pt-3">
+        <span className="text-[11px] text-slate-500">{t('lifecycle.defaultSpaceHint')}</span>
+        <button
+          type="button"
+          onClick={() => void setSpaceDisabled(node.id, true)}
+          className="shrink-0 rounded bg-slate-700 px-2.5 py-1 text-xs text-slate-100 hover:bg-slate-600"
+        >
+          {t('lifecycle.disable')}
+        </button>
+      </div>
+    );
+  }
   if (!direct) {
     return (
       <div className="mt-4 border-t border-slate-800 pt-3">

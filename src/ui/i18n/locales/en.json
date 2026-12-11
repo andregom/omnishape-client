@@ -13,7 +13,10 @@
     "breadcrumbs": "Current space",
     "expand": "Expand {{space}}",
     "collapse": "Collapse {{space}}",
-    "presetsIn": "Shortcuts · {{space}}"
+    "presetsIn": "Shortcuts · {{space}}",
+    "disabled_one": "Disabled ({{count}})",
+    "disabled_other": "Disabled ({{count}})",
+    "enable": "Enable"
   },
   "language": {
     "label": "Language",
@@ -331,7 +334,9 @@
     "deleted": "“{{title}}” deleted",
     "deletedMany": "“{{title}}” and its content deleted ({{count}})",
     "undo": "Undo",
-    "typeLocked": "A space with content or shortcuts (or a default space) keeps its type. Its kind can still change."
+    "typeLocked": "A space with content or shortcuts (or a default space) keeps its type. Its kind can still change.",
+    "disable": "Disable",
+    "defaultSpaceHint": "Default space: it can be disabled, not deleted."
   },
   "labels": {
     "label": "Names",

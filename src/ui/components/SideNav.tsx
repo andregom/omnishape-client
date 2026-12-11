@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NodeType } from '../../domain/model/NodeType';
-import { presetEntries, presetsOf, SpacePreset, spacePath, spaceTree, SpaceTreeItem } from '../../domain/model/Space';
+import { isSpace, presetEntries, presetsOf, SpacePreset, spacePath, spaceTree, SpaceTreeItem } from '../../domain/model/Space';
 import { useGraphStore } from '../store/graphStore';
 
 /** Icons of the default root spaces (by `metadata.catalogKey`); other spaces get SPACE_ICON. */
@@ -235,6 +235,7 @@ export const SideNav = memo(function SideNav() {
   const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
   const mode = useGraphStore((s) => s.mode);
   const enterSpace = useGraphStore((s) => s.enterSpace);
+  const setSpaceDisabled = useGraphStore((s) => s.setSpaceDisabled);
 
   const tree = useMemo(() => spaceTree(nodes), [nodes]);
   const path = useMemo(() => spacePath(nodes, currentSpaceId), [nodes, currentSpaceId]);
@@ -252,6 +253,8 @@ export const SideNav = memo(function SideNav() {
       else next.add(id);
       return next;
     });
+
+  const disabled = nodes.filter((n) => !n.deleted && n.metadata.disabled === true && isSpace(n));
 
   return (
     <nav aria-label={t('nav.spaces')} className="h-full">
@@ -280,6 +283,25 @@ export const SideNav = memo(function SideNav() {
           />
         ))}
       </ul>
+      {disabled.length > 0 && (
+        <details className="mt-3 border-t border-slate-800 px-2 pt-2 text-[11px] text-slate-500">
+          <summary className="cursor-pointer select-none">{t('nav.disabled', { count: disabled.length })}</summary>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {disabled.map((s) => (
+              <li key={s.id} className="flex items-center justify-between gap-2">
+                <span className="truncate">{s.title}</span>
+                <button
+                  type="button"
+                  onClick={() => void setSpaceDisabled(s.id, false)}
+                  className="shrink-0 rounded px-1.5 py-0.5 text-sky-400 hover:bg-sky-500/10"
+                >
+                  {t('nav.enable')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </nav>
   );
 });

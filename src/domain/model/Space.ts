@@ -61,9 +61,19 @@ export function presetsOf(space: GraphNode): SpacePreset[] {
  * yet), so nothing ever becomes unreachable.
  */
 export function childrenOf(nodes: readonly GraphNode[], spaceId: string | null): GraphNode[] {
-  if (spaceId !== null) return nodes.filter((n) => !n.deleted && n.parentId === spaceId);
+  if (spaceId !== null) return nodes.filter((n) => !n.deleted && !isDisabled(n) && n.parentId === spaceId);
   const ids = new Set(nodes.filter((n) => !n.deleted).map((n) => n.id));
-  return nodes.filter((n) => !n.deleted && (n.parentId === null || !ids.has(n.parentId)));
+  return nodes.filter((n) => !n.deleted && !isDisabled(n) && (n.parentId === null || !ids.has(n.parentId)));
+}
+
+/** A default space from the catalog (home screen): it can be disabled, never deleted. */
+export function isDefaultSpace(node: GraphNode): boolean {
+  return isSpace(node) && typeof node.metadata.catalogKey === 'string';
+}
+
+/** Disabled (hidden from the cloud and the tree, content kept, reversible). */
+export function isDisabled(node: GraphNode): boolean {
+  return node.metadata.disabled === true;
 }
 
 /** Spaces from the root down to `spaceId` (breadcrumbs). Empty at the root or for an unknown id. */
@@ -90,7 +100,7 @@ export interface SpaceTreeItem {
 
 /** Every space as a tree, ordered by title (navigation sidebar). Cycles are cut, never looped. */
 export function spaceTree(nodes: readonly GraphNode[]): SpaceTreeItem[] {
-  const spaces = nodes.filter((n) => !n.deleted && isSpace(n));
+  const spaces = nodes.filter((n) => !n.deleted && !isDisabled(n) && isSpace(n));
   const byParent = new Map<string | null, GraphNode[]>();
   const ids = new Set(spaces.map((s) => s.id));
   for (const s of spaces) {

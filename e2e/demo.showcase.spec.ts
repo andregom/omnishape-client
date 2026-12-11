@@ -124,6 +124,7 @@ test('shortcuts: under the selected space, fill the form, and are editable in pl
 });
 
 test('lifecycle: an event starts now; delete with undo; a space with content needs a choice', async ({ page }) => {
+  test.setTimeout(120_000); // long flow (form, +15, panel, delete, undo) on software WebGL
   await page.goto('/');
   const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
   await expect(nodes).toHaveCount(15, { timeout: 20_000 });

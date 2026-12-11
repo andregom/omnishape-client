@@ -13,7 +13,10 @@
     "breadcrumbs": "Espaço atual",
     "expand": "Expandir {{space}}",
     "collapse": "Recolher {{space}}",
-    "presetsIn": "Atalhos · {{space}}"
+    "presetsIn": "Atalhos · {{space}}",
+    "disabled_one": "Desabilitados ({{count}})",
+    "disabled_other": "Desabilitados ({{count}})",
+    "enable": "Reabilitar"
   },
   "language": {
     "label": "Idioma",
@@ -331,7 +334,9 @@
     "deleted": "“{{title}}” excluído",
     "deletedMany": "“{{title}}” e seu conteúdo excluídos ({{count}})",
     "undo": "Desfazer",
-    "typeLocked": "Um espaço com conteúdo ou atalhos (ou um espaço padrão) mantém o tipo. O subtipo ainda pode mudar."
+    "typeLocked": "Um espaço com conteúdo ou atalhos (ou um espaço padrão) mantém o tipo. O subtipo ainda pode mudar.",
+    "disable": "Desabilitar",
+    "defaultSpaceHint": "Espaço padrão: pode ser desabilitado, não excluído."
   },
   "labels": {
     "label": "Nomes",

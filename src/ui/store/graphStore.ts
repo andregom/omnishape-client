@@ -3,7 +3,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { NodeChanges } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
-import { childrenOf, descendantsOf, isSpace, SpacePreset, spacePath } from '../../domain/model/Space';
+import { childrenOf, descendantsOf, isDefaultSpace, isSpace, SpacePreset, spacePath } from '../../domain/model/Space';
 import { Vec3 } from '../../domain/model/Vec3';
 import { RemoteError } from '../../domain/model/RemoteError';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
@@ -157,6 +157,8 @@ interface GraphState {
   /** Restores what the last delete removed or moved. */
   undoDelete(): Promise<void>;
   dismissUndo(): void;
+  /** Default spaces are disabled, never deleted (hidden, content kept, reversible). */
+  setSpaceDisabled(id: string, disabled: boolean): Promise<void>;
 }
 
 export const useGraphStore = create<GraphState>((set, get) => {
@@ -415,6 +417,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
       const { nodes, workspaceId, currentSpaceId } = get();
       const node = nodes.find((n) => n.id === id && !n.deleted);
       if (!node) return;
+      // default spaces are never deleted, only disabled (user rule, 2026-12-12)
+      if (isDefaultSpace(node)) throw new Error('Default spaces can only be disabled');
       const children = nodes.filter((n) => !n.deleted && n.parentId === id);
       // guard in the store too, not only in the UI: one click never empties a space (ADR-005 L3)
       if (children.length && mode === 'single') throw new Error('A space with content needs moveContentUp or cascade');
@@ -465,6 +469,24 @@ export const useGraphStore = create<GraphState>((set, get) => {
         if (current) await manageNode.move(current, n.parentId);
       }
       set(view(await graphRepository.listNodes(workspaceId), entry.spaceId, true));
+    },
+
+    async setSpaceDisabled(id, disabled) {
+      const space = get().nodes.find((n) => n.id === id && isSpace(n));
+      if (!space) return;
+      const metadata = { ...space.metadata };
+      if (disabled) metadata.disabled = true;
+      else delete metadata.disabled;
+      const updated = await manageNode.update(space, {
+        type: space.type,
+        title: space.title,
+        contentMarkdown: space.contentMarkdown,
+        metadata,
+      });
+      const nodes = get().nodes.map((n) => (n.id === id ? updated : n));
+      // the shown space (or an ancestor) got disabled: go back to where it lives
+      const hidden = disabled && spacePath(nodes, get().currentSpaceId).some((s) => s.id === id);
+      set({ ...view(nodes, hidden ? space.parentId : get().currentSpaceId, true), selectedId: null });
     },
 
     dismissUndo() {
