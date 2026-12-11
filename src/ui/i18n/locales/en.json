@@ -312,5 +312,10 @@
       "postOffice": "Post office",
       "pharmacy": "Pharmacy"
     }
+  },
+  "empty": {
+    "spaceTitle": "“{{space}}” is empty",
+    "rootTitle": "Nothing here yet",
+    "hint": "Use a shortcut in the sidebar or “+ Node” to create the first item."
   }
 }

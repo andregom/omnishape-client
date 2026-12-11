@@ -9,6 +9,7 @@ import { IS_DEMO } from './ui/appMode';
 import { NodeDetailPanel } from './ui/components/NodeDetailPanel';
 import { SideNav } from './ui/components/SideNav';
 import { SpaceBreadcrumbs } from './ui/components/SpaceBreadcrumbs';
+import { EmptySpaceHint } from './ui/components/EmptySpaceHint';
 import { SyncPanel } from './ui/components/SyncPanel';
 import { useAuthStore } from './ui/store/authStore';
 import { useGraphStore } from './ui/store/graphStore';
@@ -41,6 +42,7 @@ export default function App() {
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <GraphCanvas />
           <SpaceBreadcrumbs />
+          <EmptySpaceHint />
           <NodeA11yList />
           <ModeNotice />
         </main>

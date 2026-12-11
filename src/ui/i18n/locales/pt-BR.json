@@ -312,5 +312,10 @@
       "postOffice": "Correios",
       "pharmacy": "Farmácia"
     }
+  },
+  "empty": {
+    "spaceTitle": "“{{space}}” está vazio",
+    "rootTitle": "Nada aqui ainda",
+    "hint": "Use um atalho na barra lateral ou “+ Node” para criar o primeiro item."
   }
 }
