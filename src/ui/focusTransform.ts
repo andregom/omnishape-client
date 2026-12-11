@@ -17,7 +17,7 @@ export const FOCUS_MIN_DISTANCE = 3;
  * is ~1 unit wide and grows on hover, so this keeps every neighbour readable and never behind
  * the camera. In the 3D cloud it is also the gap the orbit keeps from the cloud's bounding sphere.
  */
-export const NEAR_CLEARANCE = 2;
+export const NEAR_CLEARANCE = 3;
 
 type Point = { readonly x: number; readonly y: number; readonly z: number };
 
@@ -136,4 +136,43 @@ export function computeFocusTransform(input: FocusInput, out?: FocusTransform): 
   if (input.rotate) result.pivot.copy(centroid).applyQuaternion(result.rotation).add(result.position);
   else result.pivot.copy(result.focusPoint);
   return result;
+}
+
+const _guardFrustum = new THREE.Frustum();
+const _guardMatrix = new THREE.Matrix4();
+const _guardSphere = new THREE.Sphere();
+const _guardDir = new THREE.Vector3();
+const _guardCentre = new THREE.Vector3();
+const _guardDelta = new THREE.Vector3();
+
+/**
+ * Camera near guard, run every frame after the controls moved the camera: how far the camera
+ * must back off (along its own view axis) so that no visible card is closer than
+ * NEAR_CLEARANCE in front of it. Zoom, pan and orbit all hit the same hard stop, in every
+ * layout — not only when a node is focused. Cards behind the camera are not visible and are
+ * ignored (they are only checked once a move brings them into view).
+ *
+ * `centreAt(i, out)` writes card i's centre (world) into `out`; `radiusAt(i)` is its size.
+ * Allocation-free: safe inside useFrame.
+ */
+export function nearGuardPushBack(
+  camera: THREE.Camera,
+  count: number,
+  centreAt: (i: number, out: THREE.Vector3) => void,
+  radiusAt: (i: number) => number,
+  clearance: number = NEAR_CLEARANCE,
+): number {
+  camera.updateMatrixWorld();
+  _guardMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _guardFrustum.setFromProjectionMatrix(_guardMatrix);
+  camera.getWorldDirection(_guardDir);
+  let push = 0;
+  for (let i = 0; i < count; i++) {
+    centreAt(i, _guardCentre);
+    const depth = _guardDelta.copy(_guardCentre).sub(camera.position).dot(_guardDir);
+    if (depth <= 0 || depth >= clearance) continue;
+    if (!_guardFrustum.intersectsSphere(_guardSphere.set(_guardCentre, radiusAt(i)))) continue;
+    push = Math.max(push, clearance - depth);
+  }
+  return push;
 }

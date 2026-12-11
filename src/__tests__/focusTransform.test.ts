@@ -9,6 +9,7 @@ import {
   FOCUS_DISTANCE,
   FOCUS_MIN_DISTANCE,
   NEAR_CLEARANCE,
+  nearGuardPushBack,
   orbitMinDistance,
 } from '../ui/focusTransform';
 
@@ -145,5 +146,40 @@ describe('cloudBounds', () => {
     expect(c.x).toBeCloseTo(1);
     expect(r).toBeCloseTo(3);
     expect(cloudBounds([], c)).toBe(0);
+  });
+});
+
+describe('nearGuardPushBack (every frame, every layout)', () => {
+  function cameraAt(z: number) {
+    const camera = new THREE.PerspectiveCamera(55, 1.5, 0.1, 100);
+    camera.position.set(0, 0, z);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    return camera;
+  }
+  const guard = (camera: THREE.Camera, cards: THREE.Vector3[]) =>
+    nearGuardPushBack(camera, cards.length, (i, out) => out.copy(cards[i]), () => 0.7);
+
+  it('pushes the camera back so a visible card is never closer than the clearance', () => {
+    const camera = cameraAt(1); // a card at the origin, 1 unit in front: the print the user sent
+    const push = guard(camera, [new THREE.Vector3(0, 0, 0)]);
+    expect(push).toBeCloseTo(NEAR_CLEARANCE - 1);
+    camera.position.z += push;
+    camera.updateMatrixWorld();
+    expect(guard(camera, [new THREE.Vector3(0, 0, 0)])).toBe(0);
+  });
+
+  it('leaves the camera alone when every card is far enough', () => {
+    expect(guard(cameraAt(10), [new THREE.Vector3(0, 0, 0), new THREE.Vector3(2, 1, -3)])).toBe(0);
+  });
+
+  it('ignores cards behind the camera and cards out of view', () => {
+    expect(guard(cameraAt(5), [new THREE.Vector3(0, 0, 6)])).toBe(0); // behind
+    expect(guard(cameraAt(5), [new THREE.Vector3(30, 0, 4)])).toBe(0); // close in depth, far to the side
+  });
+
+  it('the nearest card decides', () => {
+    const camera = cameraAt(4);
+    expect(guard(camera, [new THREE.Vector3(0, 0, 2), new THREE.Vector3(0.5, 0, 3)])).toBeCloseTo(NEAR_CLEARANCE - 1);
   });
 });

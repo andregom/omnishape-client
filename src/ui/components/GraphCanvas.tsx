@@ -7,7 +7,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
-import { cloudBounds, computeFocusTransform, FocusTransform, orbitMinDistance } from '../focusTransform';
+import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMinDistance } from '../focusTransform';
 import { labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
 
@@ -338,6 +338,19 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
     [],
   );
   const handledFocusRef = useRef(0);
+  /** Near-guard callbacks: created once (never inside useFrame), read the latest refs. */
+  const scalesRef = useRef<number[]>([]);
+  const guardCentreAt = useMemo(
+    () => (i: number, out: THREE.Vector3) => {
+      const p = positionsRef.current;
+      out.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+      const c = cloudRef.current;
+      if (c) out.applyQuaternion(c.quaternion).add(c.position);
+    },
+    [],
+  );
+  // half the card diagonal (chip ~0.94 wide) times its priority scale
+  const guardRadiusAt = useMemo(() => (i: number) => 0.7 * (scalesRef.current[i] ?? 1.15), []);
   const reducedMotion = useMemo(prefersReducedMotion, []);
 
   // a new layout, space or node count re-frames the camera (CameraRig): the cloud drops its focus.
@@ -475,6 +488,9 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const types = useMemo(() => [...byType.keys()], [byType]);
 
   const scales = useMemo(() => nodes.map((n) => priorityScale(n)), [nodes]);
+  useEffect(() => {
+    scalesRef.current = scales;
+  }, [scales]);
 
   const priorities = useMemo(() => nodes.map((n) => priorityOf(n)), [nodes]);
 
@@ -532,6 +548,17 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
       const kf = reducedMotion ? 1 : 1 - Math.exp(-FOCUS_FOLLOW * delta);
       cloud.position.lerp(focusGoal.position, kf);
       cloud.quaternion.slerp(focusGoal.rotation, kf);
+    }
+    // near guard, every frame and every layout (not only on focus): zoom, pan or orbit can
+    // never bring a visible card closer than NEAR_CLEARANCE — the camera backs off instead.
+    // Rest positions are used, so the small hover lift never makes the camera jitter.
+    const push = nearGuardPushBack(state.camera, nodes.length, guardCentreAt, guardRadiusAt);
+    if (push > 0) {
+      state.camera.getWorldDirection(_camDir);
+      state.camera.position.addScaledVector(_camDir, -push);
+      state.camera.updateMatrixWorld();
+    }
+    if (cloud) {
       _invCloudQuat.copy(cloud.quaternion).invert();
       _camLocal.copy(state.camera.position).sub(cloud.position).applyQuaternion(_invCloudQuat);
     } else {
