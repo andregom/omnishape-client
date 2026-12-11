@@ -142,3 +142,32 @@ export function presetEntries(nodes: readonly GraphNode[], spaceId: string | nul
 export function childCount(nodes: readonly GraphNode[], spaceId: string): number {
   return nodes.reduce((n, node) => n + (!node.deleted && node.parentId === spaceId ? 1 : 0), 0);
 }
+
+/** Every node inside a space, at any depth (cycle-safe). Used by cascade delete (ADR-005 L3). */
+export function descendantsOf(nodes: readonly GraphNode[], spaceId: string): GraphNode[] {
+  const byParent = new Map<string, GraphNode[]>();
+  for (const n of nodes) {
+    if (n.deleted || n.parentId === null) continue;
+    byParent.set(n.parentId, [...(byParent.get(n.parentId) ?? []), n]);
+  }
+  const result: GraphNode[] = [];
+  const seen = new Set<string>([spaceId]);
+  const queue = [spaceId];
+  while (queue.length) {
+    for (const child of byParent.get(queue.shift()!) ?? []) {
+      if (seen.has(child.id)) continue;
+      seen.add(child.id);
+      result.push(child);
+      queue.push(child.id);
+    }
+  }
+  return result;
+}
+
+/**
+ * A space with content cannot become another type: its children would be orphaned and pop up
+ * at the root (ADR-005 L4). Changing its kind (area/project/program) stays free.
+ */
+export function canChangeType(nodes: readonly GraphNode[], node: GraphNode): boolean {
+  return !isSpace(node) || childCount(nodes, node.id) === 0;
+}

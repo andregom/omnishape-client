@@ -1,7 +1,8 @@
-import { memo, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GraphNode } from '../../domain/model/GraphNode';
 import {
+  autoFillNow,
   ChecklistItem,
   defaultKind,
   FieldError,
@@ -16,7 +17,7 @@ import {
   toFormValues,
 } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
-import { childCount, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
+import { canChangeType, childCount, descendantsOf, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
 
 /** Same palette as the 3D icons (GraphCanvas TYPE_COLORS). */
@@ -233,13 +234,24 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
   );
   const [title, setTitle] = useState(node?.title ?? draft?.title ?? '');
   const [content, setContent] = useState(node?.contentMarkdown ?? '');
-  const [fields, setFields] = useState<Record<string, string>>(() =>
-    node
-      ? toFormValues(node.type, node.metadata)
-      : draft
-        ? toFormValues(draft.type, draft.metadata, draft.kind ?? defaultKind(draft.type))
-        : {},
-  );
+  // a new node from a preset starts "now" too (event start), highlighted like a type pick
+  const [initial] = useState(() => {
+    if (node) return { values: toFormValues(node.type, node.metadata), filled: [] as string[] };
+    if (!draft) return { values: {}, filled: [] as string[] };
+    const kindOfDraft = draft.kind ?? defaultKind(draft.type);
+    return autoFillNow(draft.type, kindOfDraft, toFormValues(draft.type, draft.metadata, kindOfDraft));
+  });
+  const [fields, setFields] = useState<Record<string, string>>(initial.values);
+  /** Fields the app just filled for the user: they glow for 0.75 s (index.css .autofill-flash). */
+  const [flash, setFlash] = useState<ReadonlySet<string>>(() => new Set(initial.filled));
+  useEffect(() => {
+    if (!flash.size) return;
+    const timer = setTimeout(() => setFlash(new Set()), 750);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  const nodes = useGraphStore((s) => s.nodes);
+  // a space with content keeps its type (ADR-005 L4): its children would be orphaned
+  const typeLocked = node ? !canChangeType(nodes, node) : false;
   // kinds offered for the chosen type, plus an unknown kind written by a newer client (kept as is)
   const kinds = useMemo(() => {
     if (!type) return [];
@@ -290,18 +302,25 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
                 type === nt
                   ? 'border-sky-500/70 bg-sky-500/10 text-slate-100'
                   : 'border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-200'
-              }`}
+              } has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40`}
             >
               <input
                 type="radio"
                 name="node-type"
                 value={nt}
                 checked={type === nt}
+                disabled={typeLocked && nt !== type}
                 onChange={() => {
                   setType(nt);
                   setKind(defaultKind(nt));
                   setErrors({});
                   touch();
+                  // creating: an event starts now unless the user changes it
+                  if (!node) {
+                    const filled = autoFillNow(nt, defaultKind(nt), fields);
+                    setFields(filled.values);
+                    if (filled.filled.length) setFlash(new Set(filled.filled));
+                  }
                 }}
                 className="sr-only"
               />
@@ -310,6 +329,7 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
             </label>
           ))}
         </div>
+        {typeLocked && <p className="mt-1.5 text-[11px] text-slate-500">{t('lifecycle.typeLocked')}</p>}
       </fieldset>
 
       {/* a disabled fieldset disables every control inside until a type is chosen */}
@@ -412,7 +432,9 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
                     onClick={isPicker ? openPicker : undefined}
                     aria-invalid={!!errors[spec.key]}
                     aria-describedby={errors[spec.key] ? `${id}-error` : undefined}
-                    className={`${inputClass} [color-scheme:dark] ${isPicker ? 'cursor-pointer' : ''}`}
+                    className={`${inputClass} [color-scheme:dark] ${isPicker ? 'cursor-pointer' : ''} ${
+                      flash.has(spec.key) ? 'autofill-flash' : ''
+                    }`}
                   />
                 </Field>
               );
@@ -567,6 +589,76 @@ function SaveAsPreset({ build, suggestedLabel }: { build(label: string): SpacePr
   );
 }
 
+/**
+ * Delete (ADR-005). A plain node goes at once, with "Undo" in a toast. A space with content
+ * asks what to do with it: move it up (default) or delete everything, which needs the
+ * space's name typed in.
+ */
+function DeleteNode({ node }: { node: GraphNode }) {
+  const { t } = useTranslation();
+  const nodes = useGraphStore((s) => s.nodes);
+  const deleteNode = useGraphStore((s) => s.deleteNode);
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const inside = useMemo(() => (isSpace(node) ? descendantsOf(nodes, node.id).length : 0), [nodes, node]);
+  const direct = useMemo(() => childCount(nodes, node.id), [nodes, node.id]);
+  const parentTitle = nodes.find((n) => n.id === node.parentId)?.title ?? t('nav.root');
+  const danger =
+    'rounded px-2.5 py-1 text-xs font-medium text-red-200 bg-red-600/70 hover:bg-red-500 disabled:opacity-40 disabled:hover:bg-red-600/70';
+
+  if (!direct) {
+    return (
+      <div className="mt-4 border-t border-slate-800 pt-3">
+        <button type="button" onClick={() => void deleteNode(node.id)} className="text-xs text-red-300/80 hover:text-red-200">
+          {t('lifecycle.delete')}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-4 border-t border-slate-800 pt-3">
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} className="text-xs text-red-300/80 hover:text-red-200">
+          {t('lifecycle.deleteSpace')}
+        </button>
+      ) : (
+        <div role="group" aria-label={t('lifecycle.deleteSpace')} className="flex flex-col gap-2 rounded-md border border-red-500/30 bg-red-500/5 p-3">
+          <p className="text-xs text-slate-300">{t('lifecycle.spaceHasContent', { count: inside })}</p>
+          <button
+            type="button"
+            onClick={() => void deleteNode(node.id, 'moveContentUp')}
+            className="rounded bg-slate-700 px-2.5 py-1 text-left text-xs text-slate-100 hover:bg-slate-600"
+          >
+            {t('lifecycle.moveUpAndDelete', { count: direct, parent: parentTitle })}
+          </button>
+          <label className="mt-1 flex flex-col gap-1 text-[11px] text-slate-400">
+            {t('lifecycle.typeToConfirm', { name: node.title })}
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              className={inputClass}
+              autoComplete="off"
+            />
+          </label>
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-400 hover:text-slate-200">
+              {t('detail.cancel')}
+            </button>
+            <button
+              type="button"
+              disabled={typed.trim() !== node.title.trim()}
+              onClick={() => void deleteNode(node.id, 'cascade')}
+              className={danger}
+            >
+              {t('lifecycle.deleteAll', { count: inside + 1 })}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A space's entry point from its panel (the discoverable twin of double-clicking its card). */
 function SpaceActions({ node }: { node: GraphNode }) {
   const { t } = useTranslation();
@@ -633,6 +725,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
 
       {node && isSpace(node) && <SpaceActions node={node} />}
       <NodeForm key={node?.id ?? `new:${createDraft?.label ?? ''}:${createDraft?.type ?? ''}`} node={node} draft={node ? null : createDraft} />
+      {node && <DeleteNode node={node} />}
       {node && <DeveloperDetails node={node} />}
     </aside>
   );

@@ -317,5 +317,19 @@
     "spaceTitle": "“{{space}}” está vazio",
     "rootTitle": "Nada aqui ainda",
     "hint": "Use um atalho na barra lateral ou “+ Node” para criar o primeiro item."
+  },
+  "lifecycle": {
+    "delete": "Excluir",
+    "deleteSpace": "Excluir espaço…",
+    "spaceHasContent_one": "Este espaço tem {{count}} item dentro.",
+    "spaceHasContent_other": "Este espaço tem {{count}} itens dentro (em todos os níveis).",
+    "moveUpAndDelete_one": "Mover seu {{count}} item para “{{parent}}” e excluir o espaço",
+    "moveUpAndDelete_other": "Mover seus {{count}} itens para “{{parent}}” e excluir o espaço",
+    "typeToConfirm": "Para excluir tudo, digite “{{name}}”:",
+    "deleteAll": "Excluir tudo ({{count}})",
+    "deleted": "“{{title}}” excluído",
+    "deletedMany": "“{{title}}” e seu conteúdo excluídos ({{count}})",
+    "undo": "Desfazer",
+    "typeLocked": "Um espaço com conteúdo mantém o tipo. Esvazie (ou exclua) antes."
   }
 }

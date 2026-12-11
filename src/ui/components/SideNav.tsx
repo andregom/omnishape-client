@@ -1,7 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NodeType } from '../../domain/model/NodeType';
-import { GraphNode } from '../../domain/model/GraphNode';
 import { presetEntries, presetsOf, SpacePreset, spacePath, spaceTree, SpaceTreeItem } from '../../domain/model/Space';
 import { useGraphStore } from '../store/graphStore';
 
@@ -46,12 +45,14 @@ function SpaceBranch({
   currentSpaceId,
   expanded,
   toggle,
+  showShortcuts,
 }: {
   item: SpaceTreeItem;
   depth: number;
   currentSpaceId: string | null;
   expanded: ReadonlySet<string>;
   toggle(id: string): void;
+  showShortcuts: boolean;
 }) {
   const { t } = useTranslation();
   const enterSpace = useGraphStore((s) => s.enterSpace);
@@ -84,6 +85,12 @@ function SpaceBranch({
           <span className="min-w-0 flex-1 truncate">{node.title}</span>
         </button>
       </div>
+      {/* the selected space shows its shortcuts right under it */}
+      {currentSpaceId === node.id && showShortcuts && (
+        <div style={{ paddingLeft: depth * 12 + 16 }}>
+          <SpaceShortcuts spaceId={node.id} />
+        </div>
+      )}
       {open && children.length > 0 && (
         <ul className="flex flex-col gap-0.5">
           {children.map((c) => (
@@ -94,6 +101,7 @@ function SpaceBranch({
               currentSpaceId={currentSpaceId}
               expanded={expanded}
               toggle={toggle}
+              showShortcuts={showShortcuts}
             />
           ))}
         </ul>
@@ -102,62 +110,20 @@ function SpaceBranch({
   );
 }
 
-const presetButton =
-  'min-w-0 truncate rounded-md px-2 py-1 text-left text-xs text-sky-300/90 hover:bg-slate-900 hover:text-sky-200';
-
 /**
- * Root: every root space with its shortcuts, so they are visible without opening each space.
- * A shortcut opens its space and the pre-filled form there.
- */
-function RootShortcuts({ tree }: { tree: readonly SpaceTreeItem[] }) {
-  const { t } = useTranslation();
-  const enterSpace = useGraphStore((s) => s.enterSpace);
-  const openCreate = useGraphStore((s) => s.openCreate);
-  const groups = tree.map((item) => ({ space: item.node, presets: presetsOf(item.node) })).filter((g) => g.presets.length);
-  if (!groups.length) return <p className="px-2 text-[11px] text-slate-500">{t('shortcut.noneAtRoot')}</p>;
-  return (
-    <div className="flex flex-col gap-2">
-      {groups.map(({ space, presets }) => (
-        <div key={space.id}>
-          <button
-            type="button"
-            onClick={() => enterSpace(space.id)}
-            className="px-2 text-[11px] font-medium text-slate-400 hover:text-slate-200"
-          >
-            {space.title}
-          </button>
-          <div className="flex flex-wrap">
-            {presets.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  enterSpace(space.id);
-                  openCreate(p);
-                }}
-                className={presetButton}
-              >
-                + {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/**
- * Inside a space: its shortcuts plus inherited ones. "Edit" renames, reorders and removes
+ * Shortcuts of the selected space (its own + inherited), in a fixed-height scroll box under
+ * its tree item: name on the left, "+" on the right. "Edit" renames, reorders and removes
  * them; a change is saved in the space that owns the shortcut (an inherited one says where).
  */
-function SpaceShortcuts({ nodes, spaceId }: { nodes: readonly GraphNode[]; spaceId: string }) {
+function SpaceShortcuts({ spaceId }: { spaceId: string }) {
   const { t } = useTranslation();
+  const nodes = useGraphStore((s) => s.nodes);
   const openCreate = useGraphStore((s) => s.openCreate);
   const setSpacePresets = useGraphStore((s) => s.setSpacePresets);
   const [editing, setEditing] = useState(false);
   const entries = useMemo(() => presetEntries(nodes, spaceId), [nodes, spaceId]);
   const titleOf = (id: string) => nodes.find((n) => n.id === id)?.title ?? '';
+  const space = titleOf(spaceId);
 
   /** Applies a change to the owner space's own list. */
   const edit = (ownerId: string, change: (list: SpacePreset[]) => SpacePreset[]) => {
@@ -175,79 +141,93 @@ function SpaceShortcuts({ nodes, spaceId }: { nodes: readonly GraphNode[]; space
     });
 
   const subspace: SpacePreset = { id: 'space', label: t('preset.space'), type: NodeType.SPACE };
+  const iconButton = 'shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-slate-200';
+
   return (
-    <div className="flex flex-col gap-0.5">
-      {entries.map(({ preset, spaceId: owner }) =>
-        editing ? (
-          <div key={preset.id} className="flex items-center gap-1 px-1">
-            <input
-              defaultValue={preset.label}
-              aria-label={t('shortcut.rename', { preset: preset.label })}
-              onBlur={(e) => {
-                const label = e.target.value.trim();
-                if (label && label !== preset.label) {
-                  edit(owner, (list) => list.map((p) => (p.id === preset.id ? { ...p, label } : p)));
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur();
-              }}
-              className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950/70 px-1.5 py-0.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-            />
+    <section aria-label={t('nav.presetsIn', { space })} className="mb-1 mt-0.5 rounded-md border border-slate-800/80 bg-slate-900/40">
+      <ul className="max-h-44 overflow-y-auto py-1">
+        {entries.map(({ preset, spaceId: owner }) => (
+          <li key={preset.id} className="flex items-center gap-1 px-1.5">
+            {editing ? (
+              <>
+                <input
+                  defaultValue={preset.label}
+                  aria-label={t('shortcut.rename', { preset: preset.label })}
+                  onBlur={(e) => {
+                    const label = e.target.value.trim();
+                    if (label && label !== preset.label) {
+                      edit(owner, (list) => list.map((p) => (p.id === preset.id ? { ...p, label } : p)));
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                  className="my-0.5 min-w-0 flex-1 rounded border border-slate-700 bg-slate-950/70 px-1.5 py-0.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                />
+                <button type="button" onClick={() => move(owner, preset.id, -1)} aria-label={t('shortcut.moveUp', { preset: preset.label })} className={iconButton}>
+                  ↑
+                </button>
+                <button type="button" onClick={() => move(owner, preset.id, 1)} aria-label={t('shortcut.moveDown', { preset: preset.label })} className={iconButton}>
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() => edit(owner, (list) => list.filter((p) => p.id !== preset.id))}
+                  aria-label={t('shortcut.remove', { preset: preset.label })}
+                  className={`${iconButton} hover:text-red-300`}
+                >
+                  ✕
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openCreate(preset)}
+                aria-label={`+ ${preset.label}`}
+                className="group flex min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
+              >
+                <span className="min-w-0 flex-1 truncate">{preset.label}</span>
+                {owner !== spaceId && <span className="shrink-0 truncate text-[10px] text-slate-500">{titleOf(owner)}</span>}
+                <span aria-hidden className="shrink-0 text-sm leading-none text-sky-400 group-hover:text-sky-300">
+                  +
+                </span>
+              </button>
+            )}
+          </li>
+        ))}
+        {!editing && (
+          <li className="px-1.5">
             <button
               type="button"
-              onClick={() => move(owner, preset.id, -1)}
-              aria-label={t('shortcut.moveUp', { preset: preset.label })}
-              className="rounded px-1 text-[11px] text-slate-500 hover:text-slate-200"
+              onClick={() => openCreate(subspace)}
+              aria-label={`+ ${subspace.label}`}
+              className="group flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-slate-400 hover:bg-slate-800/70 hover:text-slate-100"
             >
-              ↑
+              <span className="min-w-0 flex-1 truncate">{subspace.label}</span>
+              <span aria-hidden className="shrink-0 text-sm leading-none text-sky-400 group-hover:text-sky-300">
+                +
+              </span>
             </button>
-            <button
-              type="button"
-              onClick={() => move(owner, preset.id, 1)}
-              aria-label={t('shortcut.moveDown', { preset: preset.label })}
-              className="rounded px-1 text-[11px] text-slate-500 hover:text-slate-200"
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              onClick={() => edit(owner, (list) => list.filter((p) => p.id !== preset.id))}
-              aria-label={t('shortcut.remove', { preset: preset.label })}
-              className="rounded px-1 text-[11px] text-slate-500 hover:text-red-300"
-            >
-              ✕
-            </button>
-          </div>
-        ) : (
-          <button key={preset.id} type="button" onClick={() => openCreate(preset)} className={`${presetButton} flex items-baseline gap-1.5`}>
-            <span className="truncate">+ {preset.label}</span>
-            {owner !== spaceId && <span className="shrink-0 text-[10px] text-slate-500">{titleOf(owner)}</span>}
-          </button>
-        ),
-      )}
-      {!editing && (
-        <button type="button" onClick={() => openCreate(subspace)} className={presetButton}>
-          + {subspace.label}
-        </button>
-      )}
-      <div className="mt-1 flex items-center justify-between gap-2 px-2">
-        {editing && <span className="text-[10px] text-slate-500">{t('shortcut.editHint')}</span>}
+          </li>
+        )}
+      </ul>
+      <div className="flex items-center justify-end gap-2 border-t border-slate-800/80 px-2 py-0.5">
+        {editing && <span className="mr-auto truncate text-[10px] text-slate-500">{t('shortcut.editHint')}</span>}
         <button
           type="button"
           onClick={() => setEditing((v) => !v)}
-          className="ml-auto rounded px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+          className="rounded px-1.5 py-0.5 text-[10px] text-slate-500 hover:bg-slate-800 hover:text-slate-200"
         >
           {editing ? t('shortcut.done') : t('shortcut.edit')}
         </button>
       </div>
-    </div>
+    </section>
   );
 }
 
 /**
- * Navigation (ADR-004 D2/D3/D6): the tree of spaces at any depth, then the shortcuts
- * (presets) of the space being shown and its ancestors — at the root, every space's.
+ * Navigation (ADR-004 D2/D3/D6): the tree of spaces at any depth. The selected space shows
+ * its shortcuts (presets) in a compact box right under it, instead of a long list below.
  */
 export const SideNav = memo(function SideNav() {
   const { t } = useTranslation();
@@ -273,47 +253,33 @@ export const SideNav = memo(function SideNav() {
       return next;
     });
 
-  const creatable = mode !== 'signedOut';
-  const current = path[path.length - 1];
-
   return (
-    <div className="flex h-full flex-col gap-4">
-      <nav aria-label={t('nav.spaces')}>
-        <ul className="flex flex-col gap-0.5">
-          <li className="flex items-center">
-            <span className="w-4 shrink-0" aria-hidden />
-            <button
-              type="button"
-              onClick={() => enterSpace(null)}
-              aria-current={currentSpaceId === null ? 'page' : undefined}
-              className={itemClass(currentSpaceId === null)}
-            >
-              <Icon d={ROOT_ICON} />
-              <span className="min-w-0 flex-1 truncate">{t('nav.root')}</span>
-            </button>
-          </li>
-          {tree.map((item) => (
-            <SpaceBranch
-              key={item.node.id}
-              item={item}
-              depth={0}
-              currentSpaceId={currentSpaceId}
-              expanded={expanded}
-              toggle={toggle}
-            />
-          ))}
-        </ul>
-      </nav>
-
-      {creatable && (
-        <section aria-labelledby="presets-heading" className="border-t border-slate-800 pt-3">
-          <h2 id="presets-heading" className="mb-1.5 truncate px-2 text-[11px] uppercase tracking-wide text-slate-500">
-            {current ? t('nav.presetsIn', { space: current.title }) : t('nav.presets')}
-          </h2>
-          {current ? <SpaceShortcuts nodes={nodes} spaceId={current.id} /> : <RootShortcuts tree={tree} />}
-        </section>
-      )}
-
-    </div>
+    <nav aria-label={t('nav.spaces')} className="h-full">
+      <ul className="flex flex-col gap-0.5">
+        <li className="flex items-center">
+          <span className="w-4 shrink-0" aria-hidden />
+          <button
+            type="button"
+            onClick={() => enterSpace(null)}
+            aria-current={currentSpaceId === null ? 'page' : undefined}
+            className={itemClass(currentSpaceId === null)}
+          >
+            <Icon d={ROOT_ICON} />
+            <span className="min-w-0 flex-1 truncate">{t('nav.root')}</span>
+          </button>
+        </li>
+        {tree.map((item) => (
+          <SpaceBranch
+            key={item.node.id}
+            item={item}
+            depth={0}
+            currentSpaceId={currentSpaceId}
+            expanded={expanded}
+            toggle={toggle}
+            showShortcuts={mode !== 'signedOut'}
+          />
+        ))}
+      </ul>
+    </nav>
   );
 });

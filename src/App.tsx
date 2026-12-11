@@ -10,6 +10,7 @@ import { NodeDetailPanel } from './ui/components/NodeDetailPanel';
 import { SideNav } from './ui/components/SideNav';
 import { SpaceBreadcrumbs } from './ui/components/SpaceBreadcrumbs';
 import { EmptySpaceHint } from './ui/components/EmptySpaceHint';
+import { UndoToast } from './ui/components/UndoToast';
 import { SyncPanel } from './ui/components/SyncPanel';
 import { useAuthStore } from './ui/store/authStore';
 import { useGraphStore } from './ui/store/graphStore';
@@ -43,6 +44,7 @@ export default function App() {
           <GraphCanvas />
           <SpaceBreadcrumbs />
           <EmptySpaceHint />
+          <UndoToast />
           <NodeA11yList />
           <ModeNotice />
         </main>

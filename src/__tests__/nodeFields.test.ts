@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ManageNode } from '../application/usecase/ManageNode';
 import {
+  autoFillNow,
   checklistProgress,
   defaultKind,
   fieldsFor,
@@ -190,5 +191,20 @@ describe('partial parse (space presets are templates)', () => {
     expect(bad.ok ? null : bad.errors).toEqual({ priority: 'outOfRange' });
     // a real node still requires them
     expect(parseNodeForm({ type: NodeType.EVENT, title: '', contentMarkdown: '', fields: {} }).ok).toBe(false);
+  });
+});
+
+describe('autoFillNow', () => {
+  const now = new Date(2026, 11, 11, 9, 5);
+  it('an event starts now: start date and time filled, and reported for the highlight', () => {
+    const r = autoFillNow(NodeType.EVENT, undefined, {}, now);
+    expect(r.values).toMatchObject({ startDate: '2026-12-11', startTime: '09:05' });
+    expect(r.filled).toEqual(['startDate', 'startTime']);
+  });
+  it('never overwrites what the user typed; types without a start are untouched', () => {
+    const r = autoFillNow(NodeType.EVENT, 'meeting', { startDate: '2027-01-02' }, now);
+    expect(r.values.startDate).toBe('2027-01-02');
+    expect(r.filled).toEqual(['startTime']);
+    expect(autoFillNow(NodeType.TASK, undefined, {}, now).filled).toEqual([]);
   });
 });

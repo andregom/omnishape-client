@@ -26,6 +26,8 @@ export interface FieldSpec {
   readonly max?: number;
   /** Rendered side by side with the next half-width field (date + time pairs). */
   readonly half?: boolean;
+  /** Pre-filled with the current date/time when the node is created (start of an event). */
+  readonly autoNow?: boolean;
 }
 
 const PRIORITY: FieldSpec = { key: 'priority', kind: 'number', min: 1, max: 5 };
@@ -38,8 +40,8 @@ export const NODE_TYPE_FIELDS: Readonly<Record<NodeType, readonly FieldSpec[]>> 
   // Only the start date is required; times are optional; an end time without an end
   // date ends on the start date.
   [NodeType.EVENT]: [
-    { key: 'startDate', kind: 'date', required: true, half: true },
-    { key: 'startTime', kind: 'time', half: true },
+    { key: 'startDate', kind: 'date', required: true, half: true, autoNow: true },
+    { key: 'startTime', kind: 'time', half: true, autoNow: true },
     { key: 'endDate', kind: 'date', half: true },
     { key: 'endTime', kind: 'time', half: true },
     { key: 'location', kind: 'text' },
@@ -310,4 +312,27 @@ export function parseNodeForm(
     ok: true,
     value: { type: input.type, title, contentMarkdown: input.contentMarkdown.trim(), metadata },
   };
+}
+
+/**
+ * Fills the empty `autoNow` fields of a type/kind with the current date/time (a new event
+ * starts "now" unless the user says otherwise). Returns the new values and which keys were
+ * filled, so the UI can highlight them; fields the user already typed are never touched.
+ */
+export function autoFillNow(
+  type: NodeType,
+  kind: string | undefined,
+  values: Readonly<Record<string, string>>,
+  now: Date = new Date(),
+): { values: Record<string, string>; filled: string[] } {
+  const next = { ...values };
+  const filled: string[] = [];
+  for (const spec of fieldsFor(type, kind)) {
+    if (!spec.autoNow || (next[spec.key] ?? '').trim()) continue;
+    if (spec.kind === 'date') next[spec.key] = todayInput(now);
+    else if (spec.kind === 'time') next[spec.key] = nowTimeInput(now);
+    else continue;
+    filled.push(spec.key);
+  }
+  return { values: next, filled };
 }

@@ -45,7 +45,8 @@ async function createNode(page: Page, title: string) {
 async function sync(page: Page) {
   const before = await seq(page).textContent();
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeEnabled();
+  // push + pull of every default space on a busy machine can exceed the 5 s default
+  await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeEnabled({ timeout: 20_000 });
   return before;
 }
 

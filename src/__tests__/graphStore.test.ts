@@ -99,4 +99,52 @@ describe('graphStore', () => {
     store.getState().setLabelPlacement('below');
     expect(store.getState().labelPlacement).toBe('below');
   });
+
+  it('delete: a plain node goes at once and Undo brings it back', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const note = store.getState().visibleNodes.find((n) => n.type === 'NOTE')!;
+    await store.getState().deleteNode(note.id);
+    expect(store.getState().nodes.some((n) => n.id === note.id)).toBe(false);
+    expect(store.getState().undo).toMatchObject({ title: note.title, count: 1 });
+    await store.getState().undoDelete();
+    expect(store.getState().nodes.some((n) => n.id === note.id)).toBe(true);
+    expect(store.getState().undo).toBeNull();
+  });
+
+  it('delete: a space with content is never emptied by a plain delete', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const home = store.getState().nodes.find((n) => n.metadata.catalogKey === 'homeAndChores')!;
+    await expect(store.getState().deleteNode(home.id)).rejects.toThrow();
+    expect(store.getState().nodes.some((n) => n.id === home.id)).toBe(true);
+  });
+
+  it('delete: "move content up" keeps the content in the parent; undo puts it back inside', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const home = store.getState().nodes.find((n) => n.metadata.catalogKey === 'homeAndChores')!;
+    const program = store.getState().nodes.find((n) => n.parentId === home.id)!;
+    store.getState().enterSpace(home.id);
+    await store.getState().deleteNode(home.id, 'moveContentUp');
+    expect(store.getState().currentSpaceId).toBeNull(); // the shown space went away: its parent
+    expect(store.getState().nodes.find((n) => n.id === program.id)!.parentId).toBeNull();
+    await store.getState().undoDelete();
+    expect(store.getState().nodes.find((n) => n.id === program.id)!.parentId).toBe(home.id);
+    expect(store.getState().currentSpaceId).toBe(home.id);
+  });
+
+  it('delete: cascade removes every level inside, and undo restores all of it', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const before = store.getState().nodes.length;
+    const home = store.getState().nodes.find((n) => n.metadata.catalogKey === 'homeAndChores')!;
+    await store.getState().deleteNode(home.id, 'cascade');
+    // the space, its program and the shopping list inside the program
+    expect(store.getState().nodes.length).toBe(before - 3);
+    expect(store.getState().undo!.count).toBe(3);
+    await store.getState().undoDelete();
+    expect(store.getState().nodes.length).toBe(before);
+  });
 });
+

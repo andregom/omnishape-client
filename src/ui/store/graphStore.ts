@@ -3,7 +3,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { NodeChanges } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
-import { childrenOf, isSpace, SpacePreset, spacePath } from '../../domain/model/Space';
+import { childrenOf, descendantsOf, isSpace, SpacePreset, spacePath } from '../../domain/model/Space';
 import { Vec3 } from '../../domain/model/Vec3';
 import { RemoteError } from '../../domain/model/RemoteError';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
@@ -64,6 +64,26 @@ export interface CreateDraft {
   readonly title?: string;
 }
 
+/**
+ * How a node is deleted (ADR-005). A space with content needs an explicit choice:
+ * move its content to its parent first, or delete everything inside it too.
+ */
+export type DeleteMode = 'single' | 'moveContentUp' | 'cascade';
+
+/** What the last delete did, so "Undo" can put everything back (ADR-005 L2). */
+export interface UndoEntry {
+  readonly title: string;
+  readonly count: number;
+  /** Nodes as they were before being deleted. */
+  readonly removed: readonly GraphNode[];
+  /** Children moved out of a deleted space, as they were before (their old parent). */
+  readonly moved: readonly GraphNode[];
+  /** Space shown before the delete, restored on undo. */
+  readonly spaceId: string | null;
+  /** Changes on every delete: lets the toast restart its timer. */
+  readonly id: number;
+}
+
 interface GraphState {
   workspaceId: string;
   ownerId: string;
@@ -120,6 +140,13 @@ interface GraphState {
    * so a newer default catalog never overwrites them (SeedRootSpaces.upgrade).
    */
   setSpacePresets(spaceId: string, presets: readonly SpacePreset[]): Promise<void>;
+  /** Last delete, undoable while its toast is shown. */
+  undo: UndoEntry | null;
+  /** Soft-deletes a node (tombstone, synced). A non-empty space requires 'moveContentUp' or 'cascade'. */
+  deleteNode(id: string, mode?: DeleteMode): Promise<void>;
+  /** Restores what the last delete removed or moved. */
+  undoDelete(): Promise<void>;
+  dismissUndo(): void;
 }
 
 export const useGraphStore = create<GraphState>((set, get) => {
@@ -234,6 +261,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     createDraft: null,
     pinned: new Map(),
     labelPlacement: 'above',
+    undo: null,
 
     setLabelPlacement(placement) {
       set({ labelPlacement: placement });
@@ -366,6 +394,66 @@ export const useGraphStore = create<GraphState>((set, get) => {
       // keep a manual pin: a type change re-lays the node only on the next morph
       const nodes = get().nodes.map((n) => (n.id === id ? updated : n));
       set(view(nodes, get().currentSpaceId, true));
+    },
+
+    async deleteNode(id, mode = 'single') {
+      const { nodes, workspaceId, currentSpaceId } = get();
+      const node = nodes.find((n) => n.id === id && !n.deleted);
+      if (!node) return;
+      const children = nodes.filter((n) => !n.deleted && n.parentId === id);
+      // guard in the store too, not only in the UI: one click never empties a space (ADR-005 L3)
+      if (children.length && mode === 'single') throw new Error('A space with content needs moveContentUp or cascade');
+
+      const moved: GraphNode[] = [];
+      if (mode === 'moveContentUp') {
+        for (const child of children) {
+          await manageNode.move(child, node.parentId);
+          moved.push(child);
+        }
+      }
+      const inside = mode === 'cascade' ? descendantsOf(nodes, id) : [];
+      const removed = [...inside, node];
+      for (const n of removed) await manageNode.softDelete(n);
+
+      // the space being shown went away (it or an ancestor): show where its content now lives
+      const gone = new Set(removed.map((n) => n.id));
+      const shown = currentSpaceId !== null && gone.has(currentSpaceId) ? node.parentId : currentSpaceId;
+      const fresh = await graphRepository.listNodes(workspaceId);
+      set((s) => ({
+        ...view(fresh, shown, true),
+        selectedId: null,
+        creating: false,
+        createDraft: null,
+        undo: {
+          title: node.title,
+          count: removed.length,
+          removed,
+          moved,
+          spaceId: currentSpaceId,
+          id: (s.undo?.id ?? 0) + 1,
+        },
+      }));
+    },
+
+    async undoDelete() {
+      const entry = get().undo;
+      if (!entry) return;
+      set({ undo: null });
+      const { workspaceId } = get();
+      // newer HLCs than the delete: the restore wins on every device (LWW)
+      for (const n of entry.removed) {
+        const current = await graphRepository.getNode(workspaceId, n.id);
+        if (current) await manageNode.restore(current);
+      }
+      for (const n of entry.moved) {
+        const current = await graphRepository.getNode(workspaceId, n.id);
+        if (current) await manageNode.move(current, n.parentId);
+      }
+      set(view(await graphRepository.listNodes(workspaceId), entry.spaceId, true));
+    },
+
+    dismissUndo() {
+      set({ undo: null });
     },
 
     async setSpacePresets(spaceId, presets) {

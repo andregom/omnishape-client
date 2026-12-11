@@ -87,6 +87,23 @@ export class ManageNode {
     return updated;
   }
 
+  /** Puts a node into another space (null = root). ADR-005 L3/L5. */
+  async move(node: GraphNode, parentId: string | null): Promise<GraphNode> {
+    return this.save({ ...node, parentId });
+  }
+
+  /** Undoes a soft delete: a newer HLC makes the node alive again on every device (LWW). */
+  async restore(node: GraphNode): Promise<GraphNode> {
+    return this.save({ ...node, deleted: false });
+  }
+
+  private async save(node: GraphNode): Promise<GraphNode> {
+    const updated: GraphNode = { ...node, version: node.version + 1, hlcTimestamp: this.clock.tick() };
+    await this.repository.upsertNode(updated);
+    await this.outbox.append(updated.workspaceId, 'NODE', toNodePayload(updated), updated.hlcTimestamp);
+    return updated;
+  }
+
   async softDelete(node: GraphNode): Promise<GraphNode> {
     const updated: GraphNode = {
       ...node,

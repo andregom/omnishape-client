@@ -65,7 +65,7 @@ test('spaces: the sidebar opens a space, its preset creates inside it, breadcrum
 
   // nested space through the tree: Home and Chores › Cleaning holds the shopping list
   await spaces.getByRole('button', { name: 'Household', exact: true }).click();
-  await spaces.getByRole('button', { name: 'Cleaning' }).click();
+  await spaces.getByRole('button', { name: 'Cleaning', exact: true }).click();
   await expect(crumbs).toContainText('Home›Household›Cleaning');
   await expect(nodes).toHaveText(['Shopping list']);
   // presets are inherited from the ancestors
@@ -76,26 +76,25 @@ test('spaces: the sidebar opens a space, its preset creates inside it, breadcrum
   await expect(nodes).toHaveCount(15);
 });
 
-test('shortcuts: visible from the root, fill the form, and are editable in place', async ({ page }) => {
+test('shortcuts: under the selected space, fill the form, and are editable in place', async ({ page }) => {
   await page.goto('/');
-  const shortcuts = page.getByRole('region', { name: 'Shortcuts' });
-  // the root lists every space's shortcuts: no need to open each space to find them
-  await expect(shortcuts.getByRole('button', { name: '+ Medication' })).toBeVisible({ timeout: 20_000 });
-  await expect(shortcuts.getByRole('button', { name: '+ Strength workout' })).toBeVisible();
-  await expect(shortcuts.getByRole('button', { name: '+ Weekly cleaning' })).toBeVisible();
-  await expect(shortcuts.getByRole('button', { name: '+ Daily habits' })).toBeVisible();
-
-  // a root shortcut opens its space and a form that already has a title and the items
-  await shortcuts.getByRole('button', { name: '+ Strength workout' }).click();
+  const spaces = page.getByRole('navigation', { name: 'Spaces' });
   const crumbs = page.getByRole('navigation', { name: 'Current space' });
+  await spaces.getByRole('button', { name: 'Exercises', exact: true }).click();
   await expect(crumbs).toContainText('Home›Exercises', { timeout: 20_000 });
+
+  // the selected space shows its shortcuts in a compact box right under it
+  const here = page.getByRole('region', { name: 'Shortcuts · Exercises' });
+  await expect(here.getByRole('button', { name: '+ Cardio' })).toBeVisible();
+
+  // a shortcut fills title and items
+  await here.getByRole('button', { name: '+ Strength workout' }).click();
   await expect(page.getByLabel('Title')).toHaveValue('Strength workout');
   await expect(page.getByRole('checkbox', { name: 'Squats · 3×12' })).toBeVisible();
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem')).toHaveText(['Strength workout']);
 
   // edit in place: rename and remove, saved in the space
-  const here = page.getByRole('region', { name: 'Shortcuts · Exercises' });
   await here.getByRole('button', { name: 'Edit' }).click();
   const cardio = here.getByRole('textbox', { name: 'Rename Cardio' });
   await cardio.fill('Run');
@@ -113,4 +112,48 @@ test('shortcuts: visible from the root, fill the form, and are editable in place
   await page.getByRole('textbox', { name: 'Shortcut name' }).fill('Swim');
   await page.getByRole('textbox', { name: 'Shortcut name' }).press('Enter');
   await expect(here.getByRole('button', { name: '+ Swim' })).toBeVisible();
+});
+
+test('lifecycle: an event starts now; delete with undo; a space with content needs a choice', async ({ page }) => {
+  await page.goto('/');
+  const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
+  await expect(nodes).toHaveCount(15, { timeout: 20_000 });
+
+  // choosing Event pre-fills its start with today (and now)
+  await page.getByRole('button', { name: '+ Node' }).click();
+  await page.getByText('Event', { exact: true }).click();
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  await expect(page.getByLabel('Start date')).toHaveValue(today);
+  await expect(page.getByLabel('Start time')).not.toHaveValue('');
+  await page.getByLabel('Title').fill('Dentist');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect(nodes).toHaveCount(16);
+
+  // Household holds one card: the Cleaning program, a space with a list inside
+  await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Household', exact: true }).click();
+  await expect(nodes).toHaveText(['Cleaning'], { timeout: 20_000 });
+  await page.waitForTimeout(1500); // camera framing of the single card
+  const box = (await page.locator('canvas').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const panel = page.getByRole('complementary', { name: 'Node details' });
+  await expect(panel.getByRole('heading', { name: 'Cleaning' })).toBeVisible();
+
+  // a space with content: no one-click delete, no type change
+  await expect(panel.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+  await expect(panel.getByRole('radio', { name: 'Task' })).toBeDisabled();
+  await panel.getByRole('button', { name: 'Delete space…' }).click();
+  // deleting everything needs the name typed in
+  const deleteAll = panel.getByRole('button', { name: /Delete all/ });
+  await expect(deleteAll).toBeDisabled();
+  await panel.getByRole('textbox', { name: /type “Cleaning”/ }).fill('Cleaning');
+  await expect(deleteAll).toBeEnabled();
+
+  // the safe default instead: its content moves up to Household, then the space goes
+  await panel.getByRole('button', { name: /Move its 1 item to “Household”/ }).click();
+  await expect(nodes).toHaveText(['Shopping list']);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(nodes).toHaveText(['Cleaning']);
 });

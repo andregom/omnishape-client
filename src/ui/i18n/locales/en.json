@@ -317,5 +317,19 @@
     "spaceTitle": "“{{space}}” is empty",
     "rootTitle": "Nothing here yet",
     "hint": "Use a shortcut in the sidebar or “+ Node” to create the first item."
+  },
+  "lifecycle": {
+    "delete": "Delete",
+    "deleteSpace": "Delete space…",
+    "spaceHasContent_one": "This space has {{count}} item inside.",
+    "spaceHasContent_other": "This space has {{count}} items inside (at every level).",
+    "moveUpAndDelete_one": "Move its {{count}} item to “{{parent}}” and delete the space",
+    "moveUpAndDelete_other": "Move its {{count}} items to “{{parent}}” and delete the space",
+    "typeToConfirm": "To delete everything, type “{{name}}”:",
+    "deleteAll": "Delete all ({{count}})",
+    "deleted": "“{{title}}” deleted",
+    "deletedMany": "“{{title}}” and its content deleted ({{count}})",
+    "undo": "Undo",
+    "typeLocked": "A space with content keeps its type. Empty it (or delete it) first."
   }
 }

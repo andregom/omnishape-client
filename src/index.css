@@ -23,3 +23,23 @@
     cursor: not-allowed;
   }
 }
+
+/* A field the app filled for the user (e.g. an event's start = now) glows briefly: 0.75 s. */
+@keyframes autofill-flash {
+  0% {
+    background-color: rgb(56 189 248 / 0.35);
+    box-shadow: 0 0 0 2px rgb(56 189 248 / 0.55);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.autofill-flash {
+  animation: autofill-flash 0.75s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .autofill-flash {
+    animation: none;
+  }
+}

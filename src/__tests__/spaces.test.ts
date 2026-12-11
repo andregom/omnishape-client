@@ -3,7 +3,7 @@ import { buildPreset, SeedRootSpaces, rootSpaceId } from '../application/usecase
 import { ManageNode } from '../application/usecase/ManageNode';
 import { createNode, GraphNode } from '../domain/model/GraphNode';
 import { NodeType } from '../domain/model/NodeType';
-import { childCount, childrenOf, effectivePresets, presetsOf, spacePath, spaceTree } from '../domain/model/Space';
+import { canChangeType, childCount, childrenOf, descendantsOf, effectivePresets, presetsOf, spacePath, spaceTree } from '../domain/model/Space';
 import { CATALOG_VERSION, ROOT_SPACES } from '../domain/model/spaceCatalog';
 import { deterministicUuid } from '../domain/service/deterministicId';
 import { HlcClock } from '../domain/service/HlcClock';
@@ -166,5 +166,21 @@ describe('default presets are useful and editable (ADR-004 D6)', () => {
     expect(health.metadata.catalogVersion).toBe(CATALOG_VERSION);
     expect(presetsOf(await byKey('readings')).map((p) => p.id)).toEqual(['old']); // already current
     expect(await seed.upgrade(W, labels)).toBe(0);
+  });
+});
+
+describe('node lifecycle rules (ADR-005)', () => {
+  it('descendants at every level, never the space itself, cycle-safe', () => {
+    const deep = node('deep', NodeType.NOTE, 'run');
+    expect(descendantsOf([...all, deep], 'health').map((n) => n.id).sort()).toEqual(['deep', 'exercises', 'run']);
+    const a = node('a', NodeType.SPACE, 'b');
+    const b = node('b', NodeType.SPACE, 'a');
+    expect(descendantsOf([a, b], 'a').map((n) => n.id)).toEqual(['b']);
+  });
+
+  it('a space with content keeps its type; empty spaces and other nodes may change', () => {
+    expect(canChangeType(all, health)).toBe(false);
+    expect(canChangeType(all, node('emptySpace', NodeType.SPACE))).toBe(true);
+    expect(canChangeType(all, run)).toBe(true);
   });
 });
