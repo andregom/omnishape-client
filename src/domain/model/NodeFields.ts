@@ -1,4 +1,5 @@
 import { NodeType } from './NodeType';
+import { parseTaskItems } from './TaskItems';
 
 /**
  * Per-type fields of a node. The contract keeps `type` as a closed enum and `metadata` as
@@ -9,7 +10,7 @@ import { NodeType } from './NodeType';
  * typed metadata and `toFormValues` does the reverse. Unknown metadata keys (written by
  * other clients or future versions) are preserved on save.
  */
-export type FieldKind = 'text' | 'number' | 'date' | 'time' | 'url' | 'tags' | 'list';
+export type FieldKind = 'text' | 'number' | 'date' | 'time' | 'url' | 'tags' | 'list' | 'items';
 
 /** One line of a `list` field (a shopping list, the steps to finish a task). */
 export interface ChecklistItem {
@@ -32,10 +33,12 @@ export interface FieldSpec {
 
 const PRIORITY: FieldSpec = { key: 'priority', kind: 'number', min: 1, max: 5 };
 const TAGS: FieldSpec = { key: 'tags', kind: 'tags' };
+/** Optional bullets/checks/tasks/subtasks (TaskItems.ts); kept when a task becomes completed. */
+const ITEMS: FieldSpec = { key: 'items', kind: 'items' };
 
 export const NODE_TYPE_FIELDS: Readonly<Record<NodeType, readonly FieldSpec[]>> = {
-  [NodeType.TASK]: [{ key: 'dueDate', kind: 'date' }, PRIORITY],
-  [NodeType.COMPLETED]: [{ key: 'completedAt', kind: 'date' }, PRIORITY],
+  [NodeType.TASK]: [{ key: 'dueDate', kind: 'date' }, PRIORITY, ITEMS],
+  [NodeType.COMPLETED]: [{ key: 'completedAt', kind: 'date' }, PRIORITY, ITEMS],
   // Floating wall-clock values (like calendar apps): "10:00" stays 10:00 on every device.
   // Only the start date is required; times are optional; an end time without an end
   // date ends on the start date.
@@ -212,6 +215,7 @@ function toFormValue(spec: FieldSpec, value: unknown): string {
   if (spec.kind === 'tags') return Array.isArray(value) ? value.join(', ') : String(value);
   // list editors hold their items as JSON in the (string-only) form state
   if (spec.kind === 'list') return JSON.stringify(parseChecklist(value));
+  if (spec.kind === 'items') return JSON.stringify(parseTaskItems(value));
   return String(value);
 }
 
@@ -249,6 +253,16 @@ function parseField(spec: FieldSpec, raw: string, partial = false): { value?: un
     case 'tags': {
       const tags = [...new Set(text.split(',').map((t) => t.trim()).filter(Boolean))];
       return tags.length ? { value: tags } : {};
+    }
+    case 'items': {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        return {};
+      }
+      const items = parseTaskItems(raw);
+      return items.length ? { value: items } : {};
     }
     case 'list': {
       let raw: unknown;

@@ -12,6 +12,7 @@ import { IS_DEMO } from '../appMode';
 import i18n from '../i18n';
 import { EdgeAnchor, LabelPlacement } from '../labelPlacement';
 import { RelationType } from '../../domain/model/RelationType';
+import { CompletionMode } from '../../domain/model/TaskItems';
 import { BACKDROPS, BackdropKind } from '../../domain/model/Backdrop';
 import {
   graphRepository,
@@ -128,6 +129,9 @@ interface GraphState {
   homeBackdrop: BackdropKind;
   /** Where edges meet a node: just above or just below its name. */
   edgeAnchor: EdgeAnchor;
+  /** Required items gate completion ("strict" = convencional) or only warn ("simple"). */
+  completionMode: CompletionMode;
+  setCompletionMode(mode: CompletionMode): void;
   setEdgeAnchor(anchor: EdgeAnchor): void;
   /** Links two nodes (no self-links, no duplicates of the same relation). */
   linkNodes(sourceId: string, targetId: string, relation: RelationType): Promise<void>;
@@ -283,9 +287,17 @@ export const useGraphStore = create<GraphState>((set, get) => {
     undo: null,
     homeBackdrop: storedBackdrop(),
     edgeAnchor: 'above',
+    completionMode:
+      typeof localStorage !== 'undefined' && localStorage.getItem('omnishape.completionMode') === 'simple'
+        ? 'simple'
+        : 'strict',
 
     setLabelPlacement(placement) {
       set({ labelPlacement: placement });
+    },
+    setCompletionMode(mode) {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.completionMode', mode);
+      set({ completionMode: mode });
     },
     setEdgeAnchor(anchor) {
       set({ edgeAnchor: anchor });

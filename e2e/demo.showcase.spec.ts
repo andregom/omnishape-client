@@ -20,9 +20,9 @@ test('demo build works offline and never calls the server', async ({ page }) => 
   expect(await page.evaluate(async () => (await import('/src/ui/store/graphStore.ts')).useGraphStore.getState().labelPlacement)).toBe('below');
   await page.getByLabel('Names').selectOption('above');
   // the home backdrop is optional (ROADMAP U.11)
-  await page.getByLabel('Backdrop').selectOption('none');
+  await page.getByRole('combobox', { name: 'Backdrop' }).selectOption('none');
   expect(await page.evaluate(async () => (await import('/src/ui/store/graphStore.ts')).useGraphStore.getState().homeBackdrop)).toBe('none');
-  await page.getByLabel('Backdrop').selectOption('singularity');
+  await page.getByRole('combobox', { name: 'Backdrop' }).selectOption('singularity');
 
   // no auth UI and no sync in the showcase
   await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
@@ -213,4 +213,39 @@ test('links: a node is linked to another from its panel, and the link can be rem
   await expect(links.getByRole('listitem')).toHaveText(['→ Health · Blocks✕']);
   await links.getByRole('button', { name: 'Remove link with Health' }).click();
   await expect(links.getByRole('listitem')).toHaveCount(0);
+});
+
+test('task items: a required item blocks completion (conventional) or warns (simplified)', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto('/');
+  const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
+  await expect(nodes).toHaveCount(15, { timeout: 20_000 });
+  const spaces = page.getByRole('navigation', { name: 'Spaces' });
+  await spaces.getByRole('button', { name: 'Household', exact: true }).click();
+  await spaces.getByRole('button', { name: 'Cleaning', exact: true }).click();
+  await expect(nodes).toHaveText(['Shopping list'], { timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const box = (await page.locator('canvas').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const panel = page.getByRole('complementary', { name: 'Node details' });
+  await expect(panel.getByRole('heading', { name: 'Shopping list' })).toBeVisible();
+
+  // a required check item
+  await panel.getByLabel('Item type').selectOption('check');
+  await panel.getByPlaceholder('Add a bullet, check, task…').fill('Pay the cleaner');
+  await panel.getByPlaceholder('Add a bullet, check, task…').press('Enter');
+  await panel.getByRole('button', { name: 'Required: Pay the cleaner' }).click();
+
+  // conventional: completing is blocked and the pending item is listed
+  await panel.getByText('Completed', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('required items not done yet');
+  await expect(panel.getByRole('alert')).toContainText('Pay the cleaner');
+
+  // simplified: it warns, and "Complete anyway" goes through
+  await panel.getByLabel('Completion').selectOption('simple');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('Some items are not done yet');
+  await panel.getByRole('button', { name: 'Complete anyway' }).click();
+  await expect(panel.getByRole('status')).toContainText('Saved');
 });

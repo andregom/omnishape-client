@@ -85,7 +85,8 @@
     "studiesIncluded": "Estudos incluídos",
     "participants": "Participantes",
     "checklist": "Itens",
-    "quoteSource": "Fonte"
+    "quoteSource": "Fonte",
+    "items": "Itens"
   },
   "fieldError": {
     "required": "Obrigatório",
@@ -371,6 +372,28 @@
       "REFERENCE": "Referência",
       "BLOCKS": "Bloqueia",
       "PARENT_CHILD": "Pai → filho"
+    }
+  },
+  "items": {
+    "mode": "Conclusão",
+    "strict": "Convencional",
+    "simple": "Simplificada",
+    "text": "Item",
+    "required": "Obrigatória: {{item}}",
+    "requiredShort": "Obrig.",
+    "requiredHint": "Obrigatória: impede (ou avisa antes de) concluir a tarefa",
+    "remove": "Remover {{item}}",
+    "kind": "Tipo do item",
+    "placeholder": "Adicionar marcador, check, tarefa…",
+    "subtasksFirst": "Conclua antes as subtarefas obrigatórias",
+    "blocked": "Esta tarefa tem itens obrigatórios não cumpridos:",
+    "warning": "Alguns itens não foram cumpridos:",
+    "completeAnyway": "Concluir mesmo assim",
+    "kinds": {
+      "bullet": "Marcador",
+      "check": "Check",
+      "task": "Tarefa",
+      "subtask": "Subtarefa"
     }
   }
 }

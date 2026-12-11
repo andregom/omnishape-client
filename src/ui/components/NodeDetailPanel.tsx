@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GraphNode } from '../../domain/model/GraphNode';
 import {
@@ -19,6 +19,15 @@ import {
 } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
 import { RelationType } from '../../domain/model/RelationType';
+import {
+  canCheckItem,
+  canComplete,
+  parseTaskItems,
+  subtaskParent,
+  TASK_ITEM_KINDS,
+  TaskItem,
+  TaskItemKind,
+} from '../../domain/model/TaskItems';
 import { canChangeType, childCount, descendantsOf, isDefaultSpace, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
 
@@ -41,7 +50,150 @@ const INPUT_TYPE: Record<FieldSpec['kind'], string> = {
   url: 'url',
   tags: 'text',
   list: 'text',
+  items: 'text',
 };
+
+const ITEM_MARK: Record<TaskItemKind, string> = { bullet: '•', check: '☐', task: '▣', subtask: '↳' };
+
+/**
+ * Optional items of a task (REQUISITOS-2026-12-12 #6): bullets, checks, tasks and subtasks,
+ * each checkable one with a "required" toggle. In strict mode a task item cannot be checked
+ * before its required subtasks. Items travel as JSON in the string-only form state.
+ */
+function ItemsEditor({ id, value, onChange }: { id: string; value: string; onChange(value: string): void }) {
+  const { t } = useTranslation();
+  const mode = useGraphStore((s) => s.completionMode);
+  const setMode = useGraphStore((s) => s.setCompletionMode);
+  const [draft, setDraft] = useState('');
+  const [kind, setKind] = useState<TaskItemKind>('check');
+  const items = useMemo<TaskItem[]>(() => {
+    try {
+      return parseTaskItems(JSON.parse(value || '[]'));
+    } catch {
+      return [];
+    }
+  }, [value]);
+  const save = (next: TaskItem[]) => onChange(JSON.stringify(next));
+  const update = (itemId: string, change: Partial<TaskItem>) =>
+    save(items.map((i) => (i.id === itemId ? { ...i, ...change } : i)));
+  const parentForSubtask = subtaskParent(items);
+  const add = () => {
+    const text = draft.trim();
+    if (!text || (kind === 'subtask' && !parentForSubtask)) return;
+    const item: TaskItem = {
+      id: crypto.randomUUID(),
+      kind,
+      text,
+      done: false,
+      required: false,
+      ...(kind === 'subtask' ? { parentId: parentForSubtask } : {}),
+    };
+    save([...items, item]);
+    setDraft('');
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="flex items-center justify-end gap-1.5 text-[11px] text-slate-500">
+        {t('items.mode')}
+        <select
+          value={mode}
+          onChange={(e) => setMode(e.target.value as 'strict' | 'simple')}
+          className="rounded border border-slate-700 bg-slate-950/70 px-1 py-0.5 text-[11px] text-slate-200"
+        >
+          <option value="strict">{t('items.strict')}</option>
+          <option value="simple">{t('items.simple')}</option>
+        </select>
+      </label>
+      <ul className="flex flex-col gap-1">
+        {items.map((item) => {
+          const checkable = item.kind !== 'bullet';
+          const blocked = checkable && !item.done && !canCheckItem(items, item, mode);
+          return (
+            <li key={item.id} className={`flex items-center gap-1.5 ${item.kind === 'subtask' ? 'pl-5' : ''}`}>
+              <span aria-hidden className="w-3 shrink-0 text-center text-[11px] text-slate-500">
+                {ITEM_MARK[item.kind]}
+              </span>
+              {checkable && (
+                <input
+                  type="checkbox"
+                  checked={item.done}
+                  disabled={blocked}
+                  title={blocked ? t('items.subtasksFirst') : undefined}
+                  aria-label={item.text}
+                  onChange={() => update(item.id, { done: !item.done })}
+                  className="h-3.5 w-3.5 shrink-0 accent-sky-500 disabled:opacity-40"
+                />
+              )}
+              <input
+                value={item.text}
+                aria-label={t('items.text')}
+                onChange={(e) => update(item.id, { text: e.target.value })}
+                className={`${inputClass} py-1 ${item.done ? 'text-slate-500 line-through' : ''}`}
+              />
+              {checkable && (
+                <button
+                  type="button"
+                  aria-pressed={item.required}
+                  aria-label={t('items.required', { item: item.text })}
+                  title={t('items.requiredHint')}
+                  onClick={() => update(item.id, { required: !item.required })}
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] ${
+                    item.required ? 'bg-amber-500/20 text-amber-300' : 'text-slate-500 hover:text-slate-300'
+                  }`}
+                >
+                  {t('items.requiredShort')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => save(items.filter((i) => i.id !== item.id && i.parentId !== item.id))}
+                aria-label={t('items.remove', { item: item.text })}
+                className="shrink-0 rounded px-1 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+              >
+                ✕
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex items-center gap-1.5">
+        <select
+          aria-label={t('items.kind')}
+          value={kind}
+          onChange={(e) => setKind(e.target.value as TaskItemKind)}
+          className={`${inputClass} w-28 shrink-0`}
+        >
+          {TASK_ITEM_KINDS.map((k) => (
+            <option key={k} value={k} disabled={k === 'subtask' && !parentForSubtask}>
+              {t(`items.kinds.${k}`)}
+            </option>
+          ))}
+        </select>
+        <input
+          id={id}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              add();
+            }
+          }}
+          placeholder={t('items.placeholder')}
+          className={inputClass}
+          autoComplete="off"
+        />
+        <button
+          type="button"
+          onClick={add}
+          className="shrink-0 rounded px-2 py-1 text-[11px] text-sky-400 hover:bg-sky-500/10 hover:text-sky-300"
+        >
+          {t('checklist.add')}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Translation key of a kind: dots in kind names ("academic.survey") nest in the locale files. */
 const kindLabelKey = (kind: string) => `kind.${kind}`;
@@ -261,6 +413,11 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
     return kind && !isKnownKind(type, kind) ? [...known, kind] : known;
   }, [type, kind]);
   const [errors, setErrors] = useState<Readonly<Record<string, FieldError>>>({});
+  const completionMode = useGraphStore((s) => s.completionMode);
+  /** Completing with required items pending: blocked (strict) or a warning to confirm (simple). */
+  const [completionIssue, setCompletionIssue] = useState<{ blocked: boolean; pending: string[] } | null>(null);
+  // a ref, not state: "Complete anyway" sets it and submits in the same click
+  const confirmedPending = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -270,6 +427,24 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!type || saving) return;
+    // completing a task: required items gate it (strict) or are listed in a warning (simple)
+    if (node && node.type !== NodeType.COMPLETED && type === NodeType.COMPLETED) {
+      let raw: unknown = [];
+      try {
+        raw = JSON.parse(fields.items || '[]');
+      } catch {
+        raw = [];
+      }
+      const { ok, pending } = canComplete(parseTaskItems(raw), completionMode);
+      if (!ok) {
+        setCompletionIssue({ blocked: true, pending: pending.map((i) => i.text) });
+        return;
+      }
+      if (pending.length && !confirmedPending.current) {
+        setCompletionIssue({ blocked: false, pending: pending.map((i) => i.text) });
+        return;
+      }
+    }
     const base = node?.metadata ?? draft?.metadata;
     const result = parseNodeForm({ type, kind: kind ?? undefined, title, contentMarkdown: content, fields }, base);
     if (!result.ok) {
@@ -393,6 +568,13 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
                 setFields((prev) => ({ ...prev, [spec.key]: value }));
                 touch();
               };
+              if (spec.kind === 'items') {
+                return (
+                  <Field key={spec.key} id={id} label={t(`field.${spec.key}`)} className="col-span-2">
+                    <ItemsEditor id={id} value={fields[spec.key] ?? ''} onChange={setValue} />
+                  </Field>
+                );
+              }
               if (spec.kind === 'list') {
                 return (
                   <Field key={spec.key} id={id} label={t(`field.${spec.key}`)} error={errorText(spec.key)} className="col-span-2">
@@ -501,6 +683,33 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
           }}
           suggestedLabel={title.trim() || t(`nodeType.${type}`)}
         />
+      )}
+
+      {completionIssue && (
+        <div
+          role="alert"
+          className={`rounded-md border p-2 text-[11px] ${
+            completionIssue.blocked ? 'border-red-500/40 bg-red-500/10 text-red-200' : 'border-amber-500/40 bg-amber-500/10 text-amber-100'
+          }`}
+        >
+          <p>{completionIssue.blocked ? t('items.blocked') : t('items.warning')}</p>
+          <ul className="mt-1 list-disc pl-4">
+            {completionIssue.pending.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+          {!completionIssue.blocked && (
+            <button
+              type="submit"
+              onClick={() => {
+                confirmedPending.current = true;
+              }}
+              className="mt-1.5 rounded bg-amber-600/80 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-amber-500"
+            >
+              {t('items.completeAnyway')}
+            </button>
+          )}
+        </div>
       )}
 
       {/* outside the disabled fieldset: Cancel must work before a type is chosen */}

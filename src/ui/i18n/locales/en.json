@@ -85,7 +85,8 @@
     "studiesIncluded": "Studies included",
     "participants": "Participants",
     "checklist": "Items",
-    "quoteSource": "Source"
+    "quoteSource": "Source",
+    "items": "Items"
   },
   "fieldError": {
     "required": "Required",
@@ -371,6 +372,28 @@
       "REFERENCE": "Reference",
       "BLOCKS": "Blocks",
       "PARENT_CHILD": "Parent → child"
+    }
+  },
+  "items": {
+    "mode": "Completion",
+    "strict": "Conventional",
+    "simple": "Simplified",
+    "text": "Item",
+    "required": "Required: {{item}}",
+    "requiredShort": "Req.",
+    "requiredHint": "Required: blocks (or warns about) completing the task",
+    "remove": "Remove {{item}}",
+    "kind": "Item type",
+    "placeholder": "Add a bullet, check, task…",
+    "subtasksFirst": "Finish its required subtasks first",
+    "blocked": "This task has required items not done yet:",
+    "warning": "Some items are not done yet:",
+    "completeAnyway": "Complete anyway",
+    "kinds": {
+      "bullet": "Bullet",
+      "check": "Check",
+      "task": "Task",
+      "subtask": "Subtask"
     }
   }
 }
