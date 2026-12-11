@@ -171,6 +171,28 @@ const SHEEN_TRAVEL = 1.1;
  */
 const GLASS_EDGE_ENV = 0.45;
 const GLASS_CAP_ENV = 0.25;
+/**
+ * Fresnel silhouette of the glass side walls: real glass reflects far more at grazing angles,
+ * so the outer contour joining the front and back rounded corners lights up, while a wall seen
+ * head-on stays clear. Without it the two corner arcs looked disconnected. Strength chosen by
+ * the user from a side-by-side comparison (2026-12-11, "v3"); slightly tinted by the type colour.
+ */
+const GLASS_FRESNEL = 1.1;
+function addGlassFresnel(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <dithering_fragment>',
+    `#include <dithering_fragment>
+    {
+      float glassEdge = 1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+      #if defined( USE_INSTANCING_COLOR ) || defined( USE_COLOR )
+        vec3 glassTint = mix(vec3(1.0), vColor, 0.35);
+      #else
+        vec3 glassTint = vec3(1.0);
+      #endif
+      gl_FragColor.rgb += glassTint * pow(glassEdge, 3.0) * ${GLASS_FRESNEL.toFixed(2)};
+    }`,
+  );
+}
 const FACE_ENV = 0.12;
 
 /**
@@ -731,6 +753,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
         <meshPhysicalMaterial
           attach="material-1"
           color="#0a0f1c"
+          onBeforeCompile={addGlassFresnel}
           roughness={0.05}
           metalness={0}
           specularIntensity={0.35}
