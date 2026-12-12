@@ -431,6 +431,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
    * preference and a space may choose its own (resolveBackdrop). 3D cloud only.
    */
   const homeBackdrop = useGraphStore((s) => s.homeBackdrop);
+  const motion = useGraphStore((s) => s.motion);
   const currentSpace = useGraphStore((s) => s.nodes.find((n) => n.id === s.currentSpaceId));
   const home =
     layout === LayoutKind.CLOUD_3D && resolveBackdrop(currentSpace, homeBackdrop) === 'singularity';
@@ -857,7 +858,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   return (
     <group ref={cloudRef}>
       <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
-      {home && nodes.length > 0 && <BlackHole centre={homeCentre} animate={!reducedMotion} />}
+      {home && nodes.length > 0 && <BlackHole centre={homeCentre} animate={!reducedMotion && motion} />}
       {/* glass cards, not pickable except the face. Draw order (spec visual-language F1–F3):
           glass (near -> far, side walls write depth) -> back border -> faces (far -> near). */}
       <instancedMesh
@@ -1144,14 +1145,9 @@ export function GraphCanvas() {
   const selectNode = useGraphStore((s) => s.selectNode);
   const isOrbit = layout === LayoutKind.CLOUD_3D || layout === LayoutKind.DRAWER_PERSPECTIVE;
   const selectedId = useGraphStore((s) => s.selectedId);
-  const homeBackdrop = useGraphStore((s) => s.homeBackdrop);
-  const currentSpace = useGraphStore((s) => s.nodes.find((n) => n.id === s.currentSpaceId));
-  // with the singularity backdrop the camera circles slowly, so the realms seem to orbit it
-  const orbitHome =
-    layout === LayoutKind.CLOUD_3D &&
-    resolveBackdrop(currentSpace, homeBackdrop) === 'singularity' &&
-    selectedId === null &&
-    !prefersReducedMotion();
+  const motion = useGraphStore((s) => s.motion);
+  // the "Move" button: the camera circles slowly around the 3D cloud, with or without a backdrop
+  const orbitHome = layout === LayoutKind.CLOUD_3D && motion && selectedId === null && !prefersReducedMotion();
   return (
     <Canvas
       camera={{ position: [0, 4, 14], fov: 55 }}

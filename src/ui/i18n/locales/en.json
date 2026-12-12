@@ -357,9 +357,11 @@
     "backdrop": "Backdrop",
     "names": "Names",
     "glass": "Glass",
-    "motion": "Motion",
     "camera": "Camera",
-    "move": "Move"
+    "move": "Motion",
+    "on": "on",
+    "off": "off",
+    "animations": "Animations"
   },
   "links": {
     "title": "Links",

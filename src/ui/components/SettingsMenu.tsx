@@ -12,10 +12,11 @@ import { useGraphStore } from '../store/graphStore';
 const ITEMS: readonly { key: string; icon: string }[] = [
   { key: 'names', icon: 'M4 7h16M4 12h10M4 17h7' },
   { key: 'glass', icon: 'M6 4h12l-2 16H8L6 4z' },
-  { key: 'motion', icon: 'M3 12c3-6 6 6 9 0s6 6 9 0' },
+  { key: 'animations', icon: 'M3 12c3-6 6 6 9 0s6 6 9 0' },
   { key: 'camera', icon: 'M4 8h4l2-2h4l2 2h4v10H4zM12 11a3 3 0 100 6 3 3 0 000-6z' },
 ];
-const MOVE_ICON = 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3';
+/** An orbit: tilted ellipse, a body on it and a direction arrow (scene motion). */
+const MOVE_ICON = 'M3 12a9 4 0 1 0 18 0a9 4 0 1 0 -18 0M12 10.5a1.5 1.5 0 1 0 0.01 0M19.5 6.5l1.5 2.5-2.8.6M9 16.6a1.6 1.6 0 1 0 0.01 0';
 const BACKDROP_ICON = 'M12 3a9 9 0 100 18 9 9 0 000-18zm0 4a5 5 0 110 10 5 5 0 010-10z';
 const GEAR =
   'M12 9a3 3 0 100 6 3 3 0 000-6zm8 3l-2-1 .5-2.2-1.6-1.6L14.7 7.5 13.6 5h-3.2L9.3 7.5 7.1 6.2 5.5 7.8 6 10l-2 1v2l2 1-.5 2.2 1.6 1.6 2.2-1.3 1.1 2.5h3.2l1.1-2.5 2.2 1.3 1.6-1.6L18 14l2-1z';
@@ -55,11 +56,20 @@ export const SettingsMenu = memo(function SettingsMenu() {
   };
   const backdrop = useGraphStore((s) => s.homeBackdrop);
   const setBackdrop = useGraphStore((s) => s.setHomeBackdrop);
+  const motion = useGraphStore((s) => s.motion);
+  const setMotion = useGraphStore((s) => s.setMotion);
   return (
     <div className="absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
       {/* always exposed */}
       <div className="flex items-center gap-2">
-        <button type="button" aria-disabled="true" title={`${t('settings.move')} · ${t('settings.soon')}`} aria-label={t('settings.move')} className={chip}>
+        <button
+          type="button"
+          aria-pressed={motion}
+          aria-label={t('settings.move')}
+          title={`${t('settings.move')}: ${motion ? t('settings.on') : t('settings.off')}`}
+          onClick={() => setMotion(!motion)}
+          className={`${chip} ${motion ? 'text-amber-300' : 'text-slate-400'}`}
+        >
           <Icon d={MOVE_ICON} />
         </button>
         <button

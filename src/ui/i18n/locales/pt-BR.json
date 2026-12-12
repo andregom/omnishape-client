@@ -357,9 +357,11 @@
     "backdrop": "Fundo",
     "names": "Nomes",
     "glass": "Vidro",
-    "motion": "Movimento",
     "camera": "Câmera",
-    "move": "Mover"
+    "move": "Movimento",
+    "on": "ligado",
+    "off": "desligado",
+    "animations": "Animações"
   },
   "links": {
     "title": "Ligações",

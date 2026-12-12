@@ -127,6 +127,9 @@ interface GraphState {
   setLabelPlacement(placement: LabelPlacement): void;
   /** Home-screen backdrop preference (saved in the browser). Spaces may override it later. */
   homeBackdrop: BackdropKind;
+  /** Scene motion (slow camera orbit, spinning disk): the "Move" button, independent of the backdrop. */
+  motion: boolean;
+  setMotion(on: boolean): void;
   /** Where edges meet a node: just above or just below its name. */
   edgeAnchor: EdgeAnchor;
   /** Required items gate completion ("strict" = convencional) or only warn ("simple"). */
@@ -286,6 +289,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     labelPlacement: 'above',
     undo: null,
     homeBackdrop: storedBackdrop(),
+    motion: typeof localStorage === 'undefined' || localStorage.getItem('omnishape.motion') !== 'off',
     edgeAnchor: 'above',
     completionMode:
       typeof localStorage !== 'undefined' && localStorage.getItem('omnishape.completionMode') === 'simple'
@@ -318,6 +322,10 @@ export const useGraphStore = create<GraphState>((set, get) => {
       if (!edge) return;
       await manageNode.unlink(edge);
       set({ edges: await graphRepository.listEdges(workspaceId) });
+    },
+    setMotion(on) {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.motion', on ? 'on' : 'off');
+      set({ motion: on });
     },
     setHomeBackdrop(kind) {
       if (typeof localStorage !== 'undefined') localStorage.setItem(BACKDROP_KEY, kind);
