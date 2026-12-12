@@ -7,6 +7,11 @@ import { expect, test, type Page } from '@playwright/test';
  * Precondition: `docker compose up -d` (Postgres + server-java on :8080).
  */
 const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
+// Two browsers on software WebGL: with the animated home scene (orbit, singularity) both pages
+// starved the CPU and stopped answering. Reduced motion keeps the scene still (same app path a
+// user with that OS setting gets) and the flow deterministic.
+test.use({ reducedMotion: 'reduce' });
+
 const email = `e2e-${Date.now()}@omnishape.test`;
 const pass = `e2e-${randomUUID()}`; // per-run throwaway account on the local stack
 
@@ -36,7 +41,8 @@ async function signIn(page: Page, mode: 'login' | 'register', user = email, secr
 /** "+ Node" opens the side panel; the type is chosen first, then the fields unlock. */
 async function createNode(page: Page, title: string) {
   await page.getByRole('button', { name: '+ Node' }).click();
-  await expect(page.getByLabel('Title')).toBeDisabled();
+  // opening the panel resizes the canvas: software WebGL re-renders the scene (~1.5 s, more under load)
+  await expect(page.getByLabel('Title')).toBeDisabled({ timeout: 20_000 });
   await page.getByText('Note', { exact: true }).click();
   await page.getByLabel('Title').fill(title);
   await page.getByRole('button', { name: 'Create' }).click();
@@ -65,6 +71,7 @@ test('wrong credentials show the contract error, not a crash', async ({ page }) 
 });
 
 test('two devices stay in sync through server-java', async ({ browser }) => {
+  test.setTimeout(120_000); // two browsers + several syncs: was already at 44–53 s of a 60 s budget
   const deviceA = await (await browser.newContext()).newPage();
   const deviceB = await (await browser.newContext()).newPage();
   const legacyHeader: string[] = [];
@@ -117,7 +124,7 @@ test('dev: a reload keeps the session and the synced graph (ADR-003 D10)', async
   const user = `e2e-reload-${Date.now()}@omnishape.test`;
   await page.goto('/');
   await signIn(page, 'register', user);
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 20_000 });
   await createNode(page, 'Survives reload');
   await sync(page);
   const before = await nodes(page).count();
@@ -137,4 +144,27 @@ test('dev: a reload keeps the session and the synced graph (ADR-003 D10)', async
   await page.reload();
   await expect(page.getByTestId('signed-out-notice')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
+
+test('settings follow the user to another device after a sync (REQUISITOS #9)', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const user = `e2e-prefs-${Date.now()}@omnishape.test`;
+  const deviceA = await (await browser.newContext()).newPage();
+  const deviceB = await (await browser.newContext()).newPage();
+
+  await deviceA.goto('/');
+  await signIn(deviceA, 'register', user);
+  await expect(deviceA.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES, { timeout: 20_000 });
+  // A turns the backdrop off and syncs
+  await deviceA.getByRole('combobox', { name: 'Backdrop' }).selectOption('none');
+  await sync(deviceA);
+  await expect(deviceA.getByRole('alert')).toHaveCount(0);
+  // the preferences node stays hidden: the graph still shows only the spaces
+  await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES);
+
+  // B signs in and gets the same setting
+  await deviceB.goto('/');
+  await signIn(deviceB, 'login', user);
+  await expect(deviceB.getByRole('combobox', { name: 'Backdrop' })).toHaveValue('none', { timeout: 20_000 });
 });

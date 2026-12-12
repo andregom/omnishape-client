@@ -397,5 +397,11 @@
       "task": "Tarefa",
       "subtask": "Subtarefa"
     }
+  },
+  "syncPrompt": {
+    "title": "Lembrete de sincronização",
+    "question": "Já faz um tempo: sincronizar agora?",
+    "sync": "Sincronizar",
+    "later": "Agora não"
   }
 }

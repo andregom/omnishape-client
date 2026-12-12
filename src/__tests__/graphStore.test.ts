@@ -177,5 +177,22 @@ describe('graphStore', () => {
     await store.getState().unlinkEdge(live()[0].id);
     expect(live()).toHaveLength(0);
   });
+
+  it('preferences: saved in a hidden system node that syncs, and applied again on load (#9)', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    store.setState({ mode: 'workspace' }); // preferences only persist where sync exists
+    store.getState().setMotion(false);
+    store.getState().setHomeBackdrop('none');
+    await new Promise((r) => setTimeout(r, 50));
+    const prefs = store.getState().nodes.filter((n) => n.metadata.system === 'preferences');
+    expect(prefs).toHaveLength(1); // one node, updated in place
+    expect(prefs[0].metadata).toMatchObject({ motion: false, homeBackdrop: 'none' });
+    expect(store.getState().visibleNodes.some((n) => n.id === prefs[0].id)).toBe(false); // hidden
+    // "another device": local view reset, then the workspace (as pulled) is loaded again
+    store.setState({ motion: true, homeBackdrop: 'singularity' });
+    await store.getState().loadWorkspace();
+    expect(store.getState()).toMatchObject({ motion: false, homeBackdrop: 'none' });
+  });
 });
 

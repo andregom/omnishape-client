@@ -63,7 +63,10 @@ export function presetsOf(space: GraphNode): SpacePreset[] {
 export function childrenOf(nodes: readonly GraphNode[], spaceId: string | null): GraphNode[] {
   if (spaceId !== null) return nodes.filter((n) => !n.deleted && !isDisabled(n) && n.parentId === spaceId);
   const ids = new Set(nodes.filter((n) => !n.deleted).map((n) => n.id));
-  return nodes.filter((n) => !n.deleted && !isDisabled(n) && (n.parentId === null || !ids.has(n.parentId)));
+  // system nodes (synced preferences…) live at the root but are never shown
+  return nodes.filter(
+    (n) => !n.deleted && !isDisabled(n) && typeof n.metadata.system !== 'string' && (n.parentId === null || !ids.has(n.parentId)),
+  );
 }
 
 /** A default space from the catalog (home screen): it can be disabled, never deleted. */

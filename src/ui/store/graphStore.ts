@@ -13,6 +13,7 @@ import i18n from '../i18n';
 import { EdgeAnchor, LabelPlacement } from '../labelPlacement';
 import { RelationType } from '../../domain/model/RelationType';
 import { CompletionMode } from '../../domain/model/TaskItems';
+import { PREFERENCES_SYSTEM, preferencesNodeId, readPreferences } from '../../domain/model/Preferences';
 import { BACKDROPS, BackdropKind } from '../../domain/model/Backdrop';
 import {
   graphRepository,
@@ -247,6 +248,33 @@ export const useGraphStore = create<GraphState>((set, get) => {
     });
   }
 
+  /** Preferences from the synced system node override the device's (REQUISITOS #9). */
+  function preferencesFrom(nodes: GraphNode[]) {
+    const { workspaceId, ownerId } = get();
+    return readPreferences(nodes.find((n) => n.id === preferencesNodeId(workspaceId, ownerId)));
+  }
+
+  /**
+   * Saves the current preferences into the system node (signed-in app only: that is what syncs).
+   * Serialized: two quick changes must not both "create" the node (it would be duplicated).
+   */
+  let preferenceSaves: Promise<void> = Promise.resolve();
+  function savePreferences(): Promise<void> {
+    preferenceSaves = preferenceSaves.then(writePreferences, writePreferences);
+    return preferenceSaves;
+  }
+  async function writePreferences(): Promise<void> {
+    const { mode, workspaceId, ownerId, nodes, homeBackdrop, motion, labelPlacement, edgeAnchor, completionMode } = get();
+    if (mode !== 'workspace') return;
+    const id = preferencesNodeId(workspaceId, ownerId);
+    const metadata = { system: PREFERENCES_SYSTEM, homeBackdrop, motion, labelPlacement, edgeAnchor, completionMode };
+    const existing = nodes.find((n) => n.id === id);
+    const saved = existing
+      ? await manageNode.update(existing, { type: existing.type, title: existing.title, contentMarkdown: '', metadata })
+      : await manageNode.create({ id, workspaceId, ownerId, type: NodeType.NOTE, title: 'Preferences', metadata });
+    set({ nodes: [...get().nodes.filter((n) => n.id !== id), saved] });
+  }
+
   async function loadOnce(): Promise<void> {
     const { workspaceId, ownerId, mode } = get();
     if (mode === 'signedOut') {
@@ -264,7 +292,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     const lastSequence = await graphRepository.getSyncCursor(workspaceId);
     // view() reads the current space: compute it only after the last await, or a space the
     // user entered while this load was in flight would be overwritten by a stale one
-    set({ edges, lastSequence, ...view(nodes, get().currentSpaceId, false) });
+    set({ edges, lastSequence, ...view(nodes, get().currentSpaceId, false), ...preferencesFrom(nodes) });
   }
 
   return {
@@ -298,13 +326,16 @@ export const useGraphStore = create<GraphState>((set, get) => {
 
     setLabelPlacement(placement) {
       set({ labelPlacement: placement });
+      void savePreferences();
     },
     setCompletionMode(mode) {
       if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.completionMode', mode);
       set({ completionMode: mode });
+      void savePreferences();
     },
     setEdgeAnchor(anchor) {
       set({ edgeAnchor: anchor });
+      void savePreferences();
     },
     async linkNodes(sourceId, targetId, relation) {
       const { workspaceId, ownerId, edges } = get();
@@ -326,10 +357,12 @@ export const useGraphStore = create<GraphState>((set, get) => {
     setMotion(on) {
       if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.motion', on ? 'on' : 'off');
       set({ motion: on });
+      void savePreferences();
     },
     setHomeBackdrop(kind) {
       if (typeof localStorage !== 'undefined') localStorage.setItem(BACKDROP_KEY, kind);
       set({ homeBackdrop: kind });
+      void savePreferences();
     },
     selectNode(id) {
       set((s) => ({
@@ -566,7 +599,12 @@ export const useGraphStore = create<GraphState>((set, get) => {
         const pull = await syncWorker.pullRemote(workspaceId);
         const nodes = await graphRepository.listNodes(workspaceId);
         const edges = await graphRepository.listEdges(workspaceId);
-        set({ edges, lastSequence: pull.maxServerSequence, ...view(nodes, get().currentSpaceId, true) });
+        set({
+          edges,
+          lastSequence: pull.maxServerSequence,
+          ...view(nodes, get().currentSpaceId, true),
+          ...preferencesFrom(nodes),
+        });
       } catch (e) {
         set({ error: e instanceof RemoteError ? e.code : 'unknown' });
       } finally {

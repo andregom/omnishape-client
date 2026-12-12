@@ -397,5 +397,11 @@
       "task": "Task",
       "subtask": "Subtask"
     }
+  },
+  "syncPrompt": {
+    "title": "Sync reminder",
+    "question": "It has been a while: sync now?",
+    "sync": "Sync",
+    "later": "Not now"
   }
 }
