@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../store/graphStore';
 
@@ -22,6 +22,11 @@ const GEAR =
 /** Delay between items of the wave, and before the names follow their icons. */
 const WAVE_STEP_MS = 70;
 const NAME_LAG_MS = 220;
+/** Closing runs the opening backwards: names leave first, then icons, bottom item first. */
+const ICON_OUT_MS = 380;
+const CLOSE_TOTAL_MS = (ITEMS.length - 1) * WAVE_STEP_MS + NAME_LAG_MS + ICON_OUT_MS;
+const reducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function Icon({ d }: { d: string }) {
   return (
@@ -37,6 +42,17 @@ const chip =
 export const SettingsMenu = memo(function SettingsMenu() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  /** Still mounted while the closing wave plays. */
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(() => setClosing(false), CLOSE_TOTAL_MS);
+    return () => clearTimeout(timer);
+  }, [closing]);
+  const toggle = () => {
+    if (open && !reducedMotion()) setClosing(true);
+    setOpen((v) => !v);
+  };
   const backdrop = useGraphStore((s) => s.homeBackdrop);
   const setBackdrop = useGraphStore((s) => s.setHomeBackdrop);
   return (
@@ -60,15 +76,20 @@ export const SettingsMenu = memo(function SettingsMenu() {
           type="button"
           aria-expanded={open}
           aria-label={t('settings.open')}
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggle}
           className={`${chip} transition-transform duration-500 ${open ? 'rotate-90' : ''}`}
         >
           <Icon d={GEAR} />
         </button>
       </div>
-      {open && (
+      {(open || closing) && (
         <ul role="menu" aria-label={t('settings.title')} className="flex flex-col items-end gap-1.5">
-          {ITEMS.map((item, i) => (
+          {ITEMS.map((item, i) => {
+            // reverse wave: the last item leaves first; its name goes before its icon
+            const back = ITEMS.length - 1 - i;
+            const labelDelay = open ? i * WAVE_STEP_MS + NAME_LAG_MS : back * WAVE_STEP_MS;
+            const iconDelay = open ? i * WAVE_STEP_MS : back * WAVE_STEP_MS + NAME_LAG_MS;
+            return (
             <li key={item.key} role="none">
               <button
                 type="button"
@@ -78,17 +99,18 @@ export const SettingsMenu = memo(function SettingsMenu() {
                 className="flex items-center gap-2 text-xs text-slate-200"
               >
                 <span
-                  className="wave-label rounded-full bg-slate-900/75 px-2.5 py-1 shadow backdrop-blur"
-                  style={{ animationDelay: `${i * WAVE_STEP_MS + NAME_LAG_MS}ms` }}
+                  className={`${open ? 'wave-label' : 'wave-label-out'} rounded-full bg-slate-900/75 px-2.5 py-1 shadow backdrop-blur`}
+                  style={{ animationDelay: `${labelDelay}ms` }}
                 >
                   {t(`settings.${item.key}`)}
                 </span>
-                <span className={`wave-icon ${chip}`} style={{ animationDelay: `${i * WAVE_STEP_MS}ms` }}>
+                <span className={`${open ? 'wave-icon' : 'wave-icon-out'} ${chip}`} style={{ animationDelay: `${iconDelay}ms` }}>
                   <Icon d={item.icon} />
                 </span>
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>
