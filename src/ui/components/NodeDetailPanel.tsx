@@ -31,6 +31,7 @@ import {
 import { canChangeType, childCount, descendantsOf, effectivePresets, isDefaultSpace, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
 import { autoIconOf, ICON_TYPE, iconChoices, NODE_ICON_PATHS, TYPE_COLORS } from '../nodeIcons';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
+import { NO_SHEET, nextSheetMemory, sheetStateOf } from '../panel/sheetState';
 
 /** Same palette as the 3D icons (GraphCanvas TYPE_COLORS). */
 const TYPE_DOT: Record<NodeType, string> = {
@@ -1150,12 +1151,11 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
   const bringPanelForward = useGraphStore((s) => s.bringPanelForward);
 
   const node = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId]);
-  // three states for the sheet: at the side, at the front, and back at the side AFTER being at the
-  // front (that return flips like the way there; a sheet that just appeared only slides in)
-  const [beenForward, setBeenForward] = useState<string | null>(null);
-  const sheetKey = node?.id ?? 'new';
-  if (forward && beenForward !== sheetKey) setBeenForward(sheetKey);
-  const sheetState = forward ? 'true' : beenForward === sheetKey ? 'back' : 'false';
+  // side / front / back-after-front, remembered for this showing only (ui/panel/sheetState.ts)
+  const [sheet, setSheet] = useState(NO_SHEET);
+  const nextSheet = nextSheetMemory(sheet, node?.id ?? (creating ? 'new' : null), forward);
+  if (nextSheet !== sheet) setSheet(nextSheet);
+  const sheetState = sheetStateOf(nextSheet, forward);
   const spaceName = useMemo(
     () => nodes.find((n) => n.id === currentSpaceId)?.title ?? t('nav.root'),
     [nodes, currentSpaceId, t],

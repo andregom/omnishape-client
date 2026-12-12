@@ -304,6 +304,38 @@ for (const input of INPUTS) {
       expect(dist(before.target, (await camera(page)).target), 'pan after deselecting').toBeGreaterThan(0.1);
     });
 
+    test(`${input}: an edited node, saved and selected again later, slides in (no stray flip)`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await openSpace(page, input, 'Health', 'Nutritionist appointment');
+      const panel = page.getByRole('complementary', { name: 'Node details' });
+      const ring = page.getByRole('toolbar', { name: 'Options for Nutritionist appointment' });
+
+      // edit and save: the sheet stays at the front (no rebuild, no replay of the flip)
+      await press(page, input, ...(await cardPoint(page)));
+      await expect(panel.getByRole('heading', { name: 'Nutritionist appointment' })).toBeVisible();
+      await page.waitForTimeout(1500);
+      await pressEl(page, input, ring.getByRole('button', { name: 'Edit', exact: true }));
+      await expect(panel).toHaveAttribute('data-forward', 'true');
+      await page.waitForTimeout(1300);
+      const sheet = await panel.elementHandle();
+      await pressEl(page, input, panel.getByRole('button', { name: 'Today' }).first()); // an event needs its start
+      await pressEl(page, input, panel.getByRole('button', { name: 'Save', exact: true }));
+      await expect(panel.getByText('Saved', { exact: true })).toBeVisible();
+      expect(await sheet!.evaluate((el) => el.isConnected), 'saving does not rebuild the sheet').toBe(true);
+      await expect(panel).toHaveAttribute('data-forward', 'true');
+      await pressEl(page, input, panel.getByRole('button', { name: 'Send panel back' }));
+      await expect(panel).toHaveAttribute('data-forward', 'back'); // the one return flip
+      await page.waitForTimeout(1300);
+
+      // deselect, then select it again: it only slides in (the old flip must not replay)
+      await press(page, input, ...(await emptySpot(page)));
+      await expect(panel).toBeHidden();
+      await page.waitForTimeout(1500);
+      await press(page, input, ...(await cardPoint(page)));
+      await expect(panel.getByRole('heading', { name: 'Nutritionist appointment' })).toBeVisible();
+      await expect(panel, 'selecting an edited node again is a plain slide-in').toHaveAttribute('data-forward', 'false');
+    });
+
     test(`${input}: shortcut ✕ removes with Undo; the sidebar collapses to icons and expands`, async ({ page }) => {
       test.setTimeout(120_000);
       await page.goto('/');

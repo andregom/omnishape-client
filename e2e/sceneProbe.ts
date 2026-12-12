@@ -52,6 +52,8 @@ export async function press(page: Page, input: Input, x: number, y: number): Pro
 
 /** Click or tap an element at its centre, the way a person would (no synthetic DOM click). */
 export async function pressEl(page: Page, input: Input, el: Locator): Promise<void> {
+  // like a person: what is scrolled away (the bottom of the panel) is scrolled to first
+  await el.scrollIntoViewIfNeeded();
   const b = await el.boundingBox();
   if (!b) throw new Error('element has no box (hidden?)');
   await press(page, input, b.x + b.width / 2, b.y + b.height / 2);
