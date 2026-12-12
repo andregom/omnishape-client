@@ -14,6 +14,8 @@ const GLIDE = 7; // 1/s, exponential
 export function PanelViewOffset() {
   const camera = useThree((s) => s.camera);
   const open = useGraphStore((s) => s.selectedId !== null || s.creating);
+  // at the front the sheet sits in the middle of the screen: the view goes back to its centre
+  const forward = useGraphStore((s) => s.panelForward);
   const current = useRef(0);
 
   useEffect(
@@ -28,7 +30,7 @@ export function PanelViewOffset() {
 
   useFrame((state, delta) => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
-    const panel = open ? document.getElementById('node-details') : null;
+    const panel = open && !forward ? document.getElementById('node-details') : null;
     // panel width plus its margin from the right edge, halved: the free area's centre
     const target = panel ? (panel.offsetWidth + 12) / 2 : 0;
     const next = current.current + (target - current.current) * (1 - Math.exp(-delta * GLIDE));

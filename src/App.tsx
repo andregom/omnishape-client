@@ -44,9 +44,8 @@ export default function App() {
         </div>
       </header>
       <div className="flex min-h-0 min-w-0 flex-1">
-        <aside className="w-48 shrink-0 overflow-y-auto border-r border-slate-800 px-2 py-3 sm:w-56">
-          <SideNav />
-        </aside>
+        {/* the side navigation owns its width (retracted or not): one source of truth */}
+        <SideNav />
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <GraphCanvas />
           <SpaceBreadcrumbs />

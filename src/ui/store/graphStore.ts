@@ -159,6 +159,9 @@ interface GraphState {
    */
   panelForward: boolean;
   bringPanelForward(on: boolean): void;
+  /** Side navigation retracted to icons only (saved in this browser). */
+  sidebarCollapsed: boolean;
+  toggleSidebar(): void;
   /** Follows a trail stop: enters the node's space when it is elsewhere, then selects it. */
   followTrail(id: string): void;
   setHomeBackdrop(kind: BackdropKind): void;
@@ -433,6 +436,16 @@ export const useGraphStore = create<GraphState>((set, get) => {
     },
     cancelLink() {
       set({ linkSourceId: null });
+    },
+    // a saved choice wins; with none, narrow screens start retracted (responsive groundwork, U.15)
+    sidebarCollapsed:
+      typeof localStorage !== 'undefined' && localStorage.getItem('omnishape.sidebar') !== null
+        ? localStorage.getItem('omnishape.sidebar') === 'collapsed'
+        : typeof window !== 'undefined' && window.innerWidth < 768,
+    toggleSidebar() {
+      const next = !get().sidebarCollapsed;
+      if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.sidebar', next ? 'collapsed' : 'expanded');
+      set({ sidebarCollapsed: next });
     },
     panelForward: false,
     bringPanelForward(on) {

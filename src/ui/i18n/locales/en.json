@@ -16,7 +16,11 @@
     "presetsIn": "Shortcuts · {{space}}",
     "disabled_one": "Disabled ({{count}})",
     "disabled_other": "Disabled ({{count}})",
-    "enable": "Enable"
+    "enable": "Enable",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
+    "deleteSpace": "Delete {{space}}",
+    "disableSpace": "Disable {{space}}"
   },
   "language": {
     "label": "Language",
@@ -56,7 +60,8 @@
     "plus15": "Add 15 minutes to {{field}}",
     "icon": "Icon",
     "iconAuto": "Auto",
-    "iconNamed": "Icon {{icon}}"
+    "iconNamed": "Icon {{icon}}",
+    "sendBack": "Send panel back"
   },
   "nodeType": {
     "TASK": "Task",

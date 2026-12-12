@@ -16,7 +16,11 @@
     "presetsIn": "Atalhos · {{space}}",
     "disabled_one": "Desabilitados ({{count}})",
     "disabled_other": "Desabilitados ({{count}})",
-    "enable": "Reabilitar"
+    "enable": "Reabilitar",
+    "collapseSidebar": "Recolher barra lateral",
+    "expandSidebar": "Expandir barra lateral",
+    "deleteSpace": "Excluir {{space}}",
+    "disableSpace": "Desabilitar {{space}}"
   },
   "language": {
     "label": "Idioma",
@@ -56,7 +60,8 @@
     "plus15": "Somar 15 minutos a {{field}}",
     "icon": "Ícone",
     "iconAuto": "Auto",
-    "iconNamed": "Ícone {{icon}}"
+    "iconNamed": "Ícone {{icon}}",
+    "sendBack": "Recuar painel"
   },
   "nodeType": {
     "TASK": "Tarefa",

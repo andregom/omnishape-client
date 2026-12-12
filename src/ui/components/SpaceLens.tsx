@@ -1,15 +1,16 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { fadeToward, LENS_RADIUS_CSS, LENS_STRENGTH, lensRegion } from '../spaceLens';
+import { BACK_SPACE_LAYER, fadeToward, LENS_RADIUS_CSS, lensRegion, VORTEX_CORE_TWIST, VORTEX_CORE_WIDTH, VORTEX_SWIRL } from '../spaceLens';
 
 /**
- * The space bends around the cursor or touch point (ROADMAP U.13, ui/spaceLens.ts): after the
- * scene is drawn, a square around the pointer is copied from the frame and redrawn through a
- * soft gravitational lens (magnified centre, faint Einstein ring, a touch of chromatic shift at
- * the rim). Outside the lens nothing changes. Off with prefers-reduced-motion.
+ * The back space bends around the cursor or touch point (ROADMAP U.13, ui/spaceLens.ts): the
+ * non-interactive scenery (stars, grid: layer BACK_SPACE_LAYER) is drawn first, a square around
+ * the pointer is copied and redrawn twisted like a vortex (a steep core right at the pointer, a
+ * gentle swirl farther out, nothing at the rim: no outline), then the cards, names, edges and the
+ * singularity are drawn on top, untouched. Off with prefers-reduced-motion.
  *
- * Takes over the render loop (useFrame priority 1): renders the scene, then the lens on top.
+ * Takes over the render loop (useFrame priority 1).
  */
 const _pos = new THREE.Vector2();
 
@@ -24,8 +25,10 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform sampler2D uFrame;
   uniform vec2 uCentre;
-  uniform float uStrength;
   uniform float uAmount;
+  uniform float uCore;
+  uniform float uSwirl;
+  uniform float uCoreWidth;
   varying vec2 vUv;
   // radius of the lens = half the square (uv units)
   const float R = 0.5;
@@ -33,20 +36,13 @@ const fragmentShader = /* glsl */ `
     vec2 delta = vUv - uCentre;
     float d = length(delta) / R;
     if (d >= 1.0) discard; // the untouched frame shows through
-    float falloff = (1.0 - d * d) * (1.0 - d * d);
-    float k = 1.0 - uStrength * uAmount * falloff;
-    // chromatic shift grows toward the rim and vanishes at it (seamless edge)
-    float chroma = 0.012 * uAmount * d * (1.0 - d);
-    vec2 dir = d > 0.0 ? delta / (d * R) : vec2(0.0);
-    vec3 colour = vec3(
-      texture2D(uFrame, uCentre + delta * k + dir * chroma).r,
-      texture2D(uFrame, uCentre + delta * k).g,
-      texture2D(uFrame, uCentre + delta * k - dir * chroma).b
-    );
-    // faint Einstein ring where the bending is strongest
-    float ring = exp(-pow((d - 0.62) / 0.07, 2.0)) * 0.10 * uAmount;
-    colour += vec3(0.62, 0.72, 1.0) * ring;
-    gl_FragColor = vec4(colour, 1.0);
+    // vortex: turn about the pointer, hugely at the core, to nothing at the rim (vortexAngle)
+    float rim = (1.0 - d * d) * (1.0 - d * d);
+    float angle = uAmount * (uCore * exp(-pow(d / uCoreWidth, 2.0)) + uSwirl * (1.0 - d) * (1.0 - d)) * rim;
+    float c = cos(angle);
+    float s = sin(angle);
+    vec2 twisted = vec2(c * delta.x - s * delta.y, s * delta.x + c * delta.y);
+    gl_FragColor = vec4(texture2D(uFrame, uCentre + twisted).rgb, 1.0);
   }
 `;
 
@@ -68,8 +64,10 @@ export function SpaceLens({ enabled }: { enabled: boolean }) {
       uniforms: {
         uFrame: { value: null },
         uCentre: { value: new THREE.Vector2(0.5, 0.5) },
-        uStrength: { value: LENS_STRENGTH },
         uAmount: { value: 0 },
+        uCore: { value: VORTEX_CORE_TWIST },
+        uSwirl: { value: VORTEX_SWIRL },
+        uCoreWidth: { value: VORTEX_CORE_WIDTH },
       },
       vertexShader,
       fragmentShader,
@@ -135,8 +133,33 @@ export function SpaceLens({ enabled }: { enabled: boolean }) {
   }, [gl]);
 
   useFrame((state, delta) => {
+    if (!enabled) {
+      // no lens: one pass with both layers
+      camera.layers.set(0);
+      camera.layers.enable(BACK_SPACE_LAYER);
+      gl.render(scene, camera);
+      return;
+    }
+    // 1) the back space alone
+    camera.layers.set(BACK_SPACE_LAYER);
     gl.render(scene, camera);
-    if (!enabled) return;
+    lensPass(state, delta);
+    // 3) everything interactive on top, crisp (depth of the back space does not hide it)
+    camera.layers.set(0);
+    const autoClear = gl.autoClear;
+    // a colour background forces a clear on every render, even with autoClear off: it would wipe
+    // the back space and the lens, so it is drawn only in pass 1
+    const background = scene.background;
+    scene.background = null;
+    gl.autoClear = false;
+    gl.clearDepth();
+    gl.render(scene, camera);
+    gl.autoClear = autoClear;
+    scene.background = background;
+  }, 1);
+
+  /** 2) bend the back space around the pointer (a no-op while the lens is faded out). */
+  function lensPass(state: { size: { width: number; height: number } }, delta: number) {
     const s = smooth.current;
     const p = pointer.current;
     s.amount = fadeToward(s.amount, p.over ? 1 : 0, delta);
@@ -164,7 +187,7 @@ export function SpaceLens({ enabled }: { enabled: boolean }) {
     gl.render(lens.lensScene, lens.camera);
     gl.setViewport(0, 0, state.size.width, state.size.height);
     gl.autoClear = autoClear;
-  }, 1);
+  }
 
   return null;
 }

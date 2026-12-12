@@ -334,6 +334,9 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
             onClick={(ev: ThreeEvent<MouseEvent>) => {
               const item = ev.faceIndex != null ? b.items[ev.faceIndex] : undefined;
               if (!item || !visible) return;
+              // a card under the same click wins: thin lines with a pick margin must never steal
+              // the click meant for a card (the event goes on to the card's handler)
+              if (ev.intersections.some((hit) => (hit.object as THREE.InstancedMesh).isInstancedMesh)) return;
               ev.stopPropagation();
               selectEdge(item[2].key);
             }}

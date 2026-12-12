@@ -1172,7 +1172,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
       onPointerDownCapture={() => bringPanelForward(true)}
       onFocusCapture={() => bringPanelForward(true)}
       style={{ ['--tint' as string]: TYPE_COLORS[node?.type ?? ''] ?? '#38bdf8' }}
-      className="detail-panel absolute bottom-3 right-3 top-14 z-10 flex w-80 flex-col overflow-y-auto px-4 py-3 lg:w-96"
+      className="detail-panel absolute bottom-3 top-14 z-10 flex flex-col overflow-y-auto px-4 py-3"
       aria-label={node ? t('detail.title') : t('detail.newTitle')}
     >
       <div className="mb-3 flex items-start justify-between gap-2">
@@ -1182,6 +1182,22 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
           </h2>
           {!node && <p className="truncate text-[11px] text-slate-500">{t('detail.createIn', { space: spaceName })}</p>}
         </div>
+        {forward && node && (
+          // the way back from the front: the sheet returns to its place at the side
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              bringPanelForward(false);
+            }}
+            onPointerDownCapture={(e) => e.stopPropagation()}
+            aria-label={t('detail.sendBack')}
+            title={t('detail.sendBack')}
+            className="ml-auto rounded px-1.5 py-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+          >
+            ⇲
+          </button>
+        )}
         <button
           type="button"
           onClick={closePanel}

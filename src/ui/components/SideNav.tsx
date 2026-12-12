@@ -1,7 +1,8 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NodeType } from '../../domain/model/NodeType';
-import { isSpace, presetEntries, presetsOf, SpacePreset, spacePath, spaceTree, SpaceTreeItem } from '../../domain/model/Space';
+import { GraphNode } from '../../domain/model/GraphNode';
+import { childCount, isDefaultSpace, isSpace, presetEntries, presetsOf, SpacePreset, spacePath, spaceTree, SpaceTreeItem } from '../../domain/model/Space';
 import { useGraphStore } from '../store/graphStore';
 import { SPACE_CATALOG_ICONS } from '../nodeIcons';
 
@@ -9,12 +10,58 @@ import { SPACE_CATALOG_ICONS } from '../nodeIcons';
 const CATALOG_ICONS = SPACE_CATALOG_ICONS;
 const SPACE_ICON = 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5';
 const ROOT_ICON = 'M4 12a8 8 0 1016 0 8 8 0 00-16 0zM12 4v16M4 12h16';
+const TRASH_ICON = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6';
+const DISABLE_ICON = 'M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8';
+const COLLAPSE_ICON = 'M15 6l-6 6 6 6M20 4v16';
+const EXPAND_ICON = 'M9 6l6 6-6 6M4 4v16';
 
-function Icon({ d }: { d: string }) {
+const spaceIcon = (node: GraphNode) =>
+  CATALOG_ICONS[typeof node.metadata.catalogKey === 'string' ? node.metadata.catalogKey : ''] ?? SPACE_ICON;
+
+/**
+ * Removing a space from the tree, by the same rules as its panel (ADR-005): a default space is
+ * disabled (reversible); an empty one is deleted with Undo; one with content opens the panel's
+ * choice (move its content up, or delete everything after typing its name).
+ */
+function RemoveSpace({ node, visible }: { node: GraphNode; visible: boolean }) {
+  const { t } = useTranslation();
+  const nodes = useGraphStore((s) => s.nodes);
+  const deleteNode = useGraphStore((s) => s.deleteNode);
+  const setSpaceDisabled = useGraphStore((s) => s.setSpaceDisabled);
+  const selectNode = useGraphStore((s) => s.selectNode);
+  const bringPanelForward = useGraphStore((s) => s.bringPanelForward);
+  const fixed = isDefaultSpace(node);
+  const label = t(fixed ? 'nav.disableSpace' : 'nav.deleteSpace', { space: node.title });
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (fixed) {
+          void setSpaceDisabled(node.id, true);
+        } else if (childCount(nodes, node.id) === 0) {
+          void deleteNode(node.id);
+        } else {
+          selectNode(node.id);
+          bringPanelForward(true);
+          setTimeout(() => document.getElementById('node-delete')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+        }
+      }}
+      aria-label={label}
+      title={label}
+      className={`shrink-0 rounded p-1 text-slate-500 transition-opacity hover:bg-slate-800 hover:text-red-300 focus-visible:opacity-100 group-hover/row:opacity-100 ${
+        visible ? 'opacity-100' : 'opacity-0'
+      }`}
+    >
+      <Icon d={fixed ? DISABLE_ICON : TRASH_ICON} small />
+    </button>
+  );
+}
+
+function Icon({ d, small }: { d: string; small?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="h-4 w-4 shrink-0"
+      className={`${small ? 'h-3.5 w-3.5' : 'h-4 w-4'} shrink-0`}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.8}
@@ -54,7 +101,7 @@ function SpaceBranch({
   const catalogKey = typeof node.metadata.catalogKey === 'string' ? node.metadata.catalogKey : '';
   return (
     <li>
-      <div className="flex items-center" style={{ paddingLeft: depth * 12 }}>
+      <div className="group/row flex items-center" style={{ paddingLeft: depth * 12 }}>
         {children.length > 0 ? (
           <button
             type="button"
@@ -77,6 +124,8 @@ function SpaceBranch({
           <Icon d={CATALOG_ICONS[catalogKey] ?? SPACE_ICON} />
           <span className="min-w-0 flex-1 truncate">{node.title}</span>
         </button>
+        {/* always visible on the current space (touch has no hover), on hover for the others */}
+        <RemoveSpace node={node} visible={currentSpaceId === node.id} />
       </div>
       {/* the selected space shows its shortcuts right under it */}
       {currentSpaceId === node.id && showShortcuts && (
@@ -229,6 +278,8 @@ export const SideNav = memo(function SideNav() {
   const mode = useGraphStore((s) => s.mode);
   const enterSpace = useGraphStore((s) => s.enterSpace);
   const setSpaceDisabled = useGraphStore((s) => s.setSpaceDisabled);
+  const collapsed = useGraphStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useGraphStore((s) => s.toggleSidebar);
 
   const tree = useMemo(() => spaceTree(nodes), [nodes]);
   const path = useMemo(() => spacePath(nodes, currentSpaceId), [nodes, currentSpaceId]);
@@ -248,9 +299,71 @@ export const SideNav = memo(function SideNav() {
     });
 
   const disabled = nodes.filter((n) => !n.deleted && n.metadata.disabled === true && isSpace(n));
+  const toggleLabel = t(collapsed ? 'nav.expandSidebar' : 'nav.collapseSidebar');
+  const toggleButton = (
+    <button
+      type="button"
+      onClick={toggleSidebar}
+      aria-label={toggleLabel}
+      aria-expanded={!collapsed}
+      title={toggleLabel}
+      className="mb-2 flex h-8 w-full items-center justify-end rounded-md px-2 text-slate-500 hover:bg-slate-900 hover:text-slate-200"
+    >
+      <Icon d={collapsed ? EXPAND_ICON : COLLAPSE_ICON} />
+    </button>
+  );
 
-  return (
+  // retracted: icons only, each with a tooltip (hover/focus) and its name for screen readers;
+  // the current space's path stays reachable even when it is nested
+  // the bar owns its width: the retracted state narrows it to the icons (layout tokens in index.css)
+  const shell = (children: ReactNode) => (
+    <aside
+      style={{ width: collapsed ? 'var(--sidebar-w-collapsed)' : 'var(--sidebar-w)' }}
+      className={`relative z-20 shrink-0 border-r border-slate-800 py-3 transition-[width] duration-300 ease-out ${
+        // retracted: tooltips must overflow the narrow bar (few icons, nothing to scroll)
+        collapsed ? 'overflow-visible px-1.5' : 'overflow-y-auto overflow-x-hidden px-2'
+      }`}
+    >
+      {children}
+    </aside>
+  );
+
+  if (collapsed) {
+    const top = tree.map((item) => item.node);
+    const nested = path.filter((s) => !top.some((n) => n.id === s.id));
+    const item = (id: string | null, label: string, d: string, inset = false) => (
+      <li key={id ?? 'root'} className="relative">
+        <button
+          type="button"
+          onClick={() => enterSpace(id)}
+          aria-current={currentSpaceId === id ? 'page' : undefined}
+          aria-label={label}
+          className={`nav-tip-host group flex h-10 w-full items-center justify-center rounded-md transition-colors ${
+            currentSpaceId === id ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+          } ${inset ? 'scale-90' : ''}`}
+        >
+          <Icon d={d} />
+          <span role="tooltip" className="nav-tip">
+            {label}
+          </span>
+        </button>
+      </li>
+    );
+    return shell(
+      <nav aria-label={t('nav.spaces')} className="h-full">
+        {toggleButton}
+        <ul className="flex flex-col gap-0.5">
+          {item(null, t('nav.root'), ROOT_ICON)}
+          {top.map((n) => item(n.id, n.title, spaceIcon(n)))}
+          {nested.map((n) => item(n.id, n.title, spaceIcon(n), true))}
+        </ul>
+      </nav>,
+    );
+  }
+
+  return shell(
     <nav aria-label={t('nav.spaces')} className="h-full">
+      {toggleButton}
       <ul className="flex flex-col gap-0.5">
         <li className="flex items-center">
           <span className="w-4 shrink-0" aria-hidden />
@@ -295,6 +408,6 @@ export const SideNav = memo(function SideNav() {
           </ul>
         </details>
       )}
-    </nav>
+    </nav>,
   );
 });

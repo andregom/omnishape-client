@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { BACK_SPACE_LAYER } from '../spaceLens';
 
 /**
  * Home-screen singularity (ROADMAP U.11, spec visual-language): an event horizon (opaque, so
@@ -170,7 +171,8 @@ export function BlackHole({ centre, scale = 1, animate }: { centre: THREE.Vector
           />
         </mesh>
       </Billboard>
-      <points renderOrder={0}>
+      {/* back space: on the lens layer, so the cursor bends it (ui/spaceLens.ts) */}
+      <points renderOrder={0} onUpdate={(o) => o.layers.set(BACK_SPACE_LAYER)}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[stars, 3]} />
         </bufferGeometry>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fadeToward, lensRegion, lensSampleScale } from '../ui/spaceLens';
+import { fadeToward, lensRegion, vortexAngle } from '../ui/spaceLens';
 
 describe('space lens (ROADMAP U.13)', () => {
   it('copies a square centred on the pointer, in WebGL rows (bottom-up)', () => {
@@ -17,11 +17,16 @@ describe('space lens (ROADMAP U.13)', () => {
     expect(lensRegion(10, 10, 300, 120, 90).size).toBe(90);
   });
 
-  it('magnifies the centre and meets the untouched frame exactly at the rim', () => {
-    expect(lensSampleScale(0, 0.3)).toBeCloseTo(0.7);
-    expect(lensSampleScale(0.5, 0.3)).toBeGreaterThan(0.7);
-    expect(lensSampleScale(1, 0.3)).toBe(1);
-    expect(lensSampleScale(1.4, 0.3)).toBe(1);
+  it('twists like a vortex: huge at the pointer, gentle farther out, nothing at the rim', () => {
+    const atPointer = vortexAngle(0);
+    const near = vortexAngle(0.2);
+    const away = vortexAngle(0.6);
+    expect(atPointer).toBeGreaterThan(5); // several radians right at the pointer
+    expect(near).toBeLessThan(atPointer);
+    expect(away).toBeLessThan(near / 3);
+    expect(away).toBeGreaterThan(0); // still a swirl, not a hard edge
+    expect(vortexAngle(1)).toBe(0); // seamless rim: no outline
+    expect(vortexAngle(1.3)).toBe(0);
   });
 
   it('fades in and out over the fade time, never overshooting', () => {

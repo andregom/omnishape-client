@@ -9,6 +9,7 @@ import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { BlackHole } from './BlackHole';
 import { SpaceLens } from './SpaceLens';
+import { BACK_SPACE_LAYER } from '../spaceLens';
 import { PanelViewOffset } from './PanelViewOffset';
 import { EdgeLayer, EdgeLayerHandle } from './EdgeLayer';
 import { CardActions, CardActionsHandle } from './CardActions';
@@ -44,6 +45,7 @@ const _invCloudQuat = new THREE.Quaternion();
 const _focusNode = new THREE.Vector3();
 const _trailPos = new THREE.Vector3();
 const _actionsAt = new THREE.Vector3();
+
 const _centroid = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
 
@@ -1214,6 +1216,7 @@ export function GraphCanvas() {
       <pointLight position={[-8, -4, -6]} intensity={0.5} color="#4f8ef7" />
       {layout === LayoutKind.CLOUD_3D && (
         <Grid
+          onUpdate={(o: THREE.Object3D) => o.layers.set(BACK_SPACE_LAYER)}
           position={[0, -4.5, 0]}
           infiniteGrid
           cellSize={1}
