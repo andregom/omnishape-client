@@ -36,12 +36,12 @@ const BAND_OF: Readonly<Record<EdgeStyle, Band>> = {
 };
 const BANDS: readonly Band[] = ['strong', 'faint', 'dashed'];
 /** Line width in CSS pixels. */
-const BAND_WIDTH: Readonly<Record<Band, number>> = { strong: 2.6, faint: 1.5, dashed: 2.2 };
+const BAND_WIDTH: Readonly<Record<Band, number>> = { strong: 4.5, faint: 3, dashed: 4 };
 const BACKGROUND = new THREE.Color('#0b1020');
 /** Edges not touching the selected node fade this far toward the background. */
 const DIM = 0.82;
-const ARROW_H = 0.26;
-const arrowGeometry = new THREE.ConeGeometry(0.09, ARROW_H, 12);
+const ARROW_H = 0.36;
+const arrowGeometry = new THREE.ConeGeometry(0.13, ARROW_H, 12);
 
 const _dir = new THREE.Vector3();
 const _pos = new THREE.Vector3();
@@ -80,8 +80,8 @@ function makeBand(band: Band, items: Item[]): BandMesh {
     transparent: true,
     opacity: band === 'faint' ? 0.75 : 1,
     dashed: band === 'dashed',
-    dashSize: 0.16,
-    gapSize: 0.1,
+    dashSize: 0.26,
+    gapSize: 0.14,
     depthWrite: false,
   });
   const line = new LineSegments2(geometry, material);
