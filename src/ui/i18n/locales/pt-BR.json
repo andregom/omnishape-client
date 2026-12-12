@@ -379,12 +379,21 @@
       "BLOCKS": "Bloqueia",
       "PARENT_CHILD": "Contém"
     },
-    "affinity": "temas afins",
-    "sharedContent_one": "conteúdo em comum ({{count}})",
-    "sharedContent_other": "conteúdo em comum ({{count}})",
     "sceneHint": "Shift + clique em dois cards para ligá-los",
     "picking": "Ligando a partir de “{{node}}”: clique no card de destino (pode ser em outro espaço)",
-    "cancel": "Cancelar (Esc)"
+    "cancel": "Cancelar (Esc)",
+    "kind": {
+      "reference": "relação",
+      "blocks": "bloqueia",
+      "contains": "contém",
+      "affinity": "temas afins",
+      "shared_one": "conteúdo em comum ({{count}})",
+      "shared_other": "conteúdo em comum ({{count}})",
+      "sharedItem": "conteúdo em comum"
+    },
+    "trail": "Trilha",
+    "trailCount_one": "Trilha · {{count}} ligação",
+    "trailCount_other": "Trilha · {{count}} ligações"
   },
   "items": {
     "mode": "Conclusão",

@@ -379,12 +379,21 @@
       "BLOCKS": "Blocks",
       "PARENT_CHILD": "Contains"
     },
-    "affinity": "related themes",
-    "sharedContent_one": "shared content ({{count}})",
-    "sharedContent_other": "shared content ({{count}})",
     "sceneHint": "Shift + click two cards to link them",
     "picking": "Linking from “{{node}}”: click the target card (it may be in another space)",
-    "cancel": "Cancel (Esc)"
+    "cancel": "Cancel (Esc)",
+    "kind": {
+      "reference": "relation",
+      "blocks": "blocks",
+      "contains": "contains",
+      "affinity": "related themes",
+      "shared_one": "shared content ({{count}})",
+      "shared_other": "shared content ({{count}})",
+      "sharedItem": "shared content"
+    },
+    "trail": "Trail",
+    "trailCount_one": "Trail · {{count}} link",
+    "trailCount_other": "Trail · {{count}} links"
   },
   "items": {
     "mode": "Completion",

@@ -146,6 +146,8 @@ test('lifecycle: an event starts now; delete with undo; a space with content nee
   await page.getByLabel('Start time', { exact: true }).fill('10:00');
   await page.getByRole('button', { name: 'Add 15 minutes to Start time' }).click();
   await expect(page.getByLabel('Start time', { exact: true })).toHaveValue('10:15');
+  // the end starts "now" too: before 10:15 (e.g. a run after midnight) it would end before it starts
+  await page.getByLabel('End time', { exact: true }).fill('11:00');
   await page.getByLabel('Title').fill('Dentist');
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(nodes).toHaveCount(16);

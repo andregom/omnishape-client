@@ -3,7 +3,7 @@ import { createEdge, GraphEdge } from '../domain/model/GraphEdge';
 import { GraphNode } from '../domain/model/GraphNode';
 import { NodeType } from '../domain/model/NodeType';
 import { RelationType } from '../domain/model/RelationType';
-import { neighboursOf, sceneEdges, visibleStandIn } from '../domain/model/EdgeView';
+import { neighboursOf, sceneEdges, trailOf, visibleStandIn } from '../domain/model/EdgeView';
 
 const node = (id: string, parentId: string | null, type = NodeType.NOTE, metadata: Record<string, unknown> = {}) =>
   ({ id, parentId, type, title: id, metadata, deleted: false }) as unknown as GraphNode;
@@ -56,6 +56,37 @@ describe('sceneEdges (ARESTAS.md)', () => {
   it('deleted edges are ignored', () => {
     const removed: GraphEdge = { ...edge('loose', 'health'), deleted: true };
     expect(sceneEdges(all, home, [removed])).toEqual([]);
+  });
+});
+
+describe('trailOf (the Trail dropdown under the selected card)', () => {
+  it('lists every related node, in any space, ordered by relation then title, with direction', () => {
+    const edges = [
+      edge('loose', 'plan', RelationType.REFERENCE), // plan lives inside Exercises
+      edge('appointment', 'loose', RelationType.BLOCKS),
+      edge('loose', 'deep', RelationType.PARENT_CHILD),
+    ];
+    const trail = trailOf('loose', all, edges);
+    expect(trail.map((s) => [s.nodeId, s.style, s.outgoing])).toEqual([
+      ['appointment', 'blocks', false],
+      ['deep', 'contains', true],
+      ['plan', 'reference', true],
+    ]);
+  });
+
+  it('a space leads straight to the items outside it that its content links to; internal links do not count', () => {
+    const edges = [edge('appointment', 'plan'), edge('health', 'loose'), edge('deep', 'plan', RelationType.REFERENCE, 'in')];
+    expect(trailOf('health', all, edges)).toEqual([
+      { nodeId: 'loose', style: 'reference', outgoing: true, count: 1 },
+      { nodeId: 'plan', style: 'shared', outgoing: true, count: 1 },
+    ]);
+    // from the other side: Exercises' content (plan) is linked to Health's appointment
+    expect(trailOf('exercises', all, edges).map((s) => s.nodeId)).toEqual(['appointment']);
+  });
+
+  it('disabled and deleted stops are left out', () => {
+    const off = node('off', null, NodeType.NOTE, { disabled: true });
+    expect(trailOf('loose', [...all, off], [edge('loose', 'off'), edge('loose', 'nowhere')])).toEqual([]);
   });
 });
 

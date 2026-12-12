@@ -32,7 +32,7 @@ export const DIRECTED: ReadonlySet<EdgeStyle> = new Set(['blocks', 'contains']);
 const isDefaultSpace = (n: GraphNode | undefined) =>
   !!n && n.type === NodeType.SPACE && typeof n.metadata.catalogKey === 'string';
 
-function declaredStyle(edge: GraphEdge, byId: ReadonlyMap<string, GraphNode>): EdgeStyle {
+export function declaredStyle(edge: GraphEdge, byId: ReadonlyMap<string, GraphNode>): EdgeStyle {
   if (edge.relationType === RelationType.BLOCKS) return 'blocks';
   if (edge.relationType === RelationType.PARENT_CHILD) return 'contains';
   return isDefaultSpace(byId.get(edge.sourceId)) && isDefaultSpace(byId.get(edge.targetId)) ? 'affinity' : 'reference';
@@ -91,6 +91,64 @@ export function sceneEdges(
   }
   for (const [key, s] of shared) out.push({ key, sourceId: s.a, targetId: s.b, style: 'shared', count: s.count });
   return out;
+}
+
+/** One stop of a node's trail: a node it is related to, and how. */
+export interface TrailStop {
+  readonly nodeId: string;
+  readonly style: EdgeStyle;
+  /** true = this node points at the stop (→); false = the stop points here (←). Shared: true. */
+  readonly outgoing: boolean;
+  /** Shared content: how many links it sums up; declared: 1. */
+  readonly count: number;
+}
+
+/**
+ * The "trail" of a node (docs/roadmap/ARESTAS.md): every node it is related to, wherever it
+ * lives — its declared links in ANY space, plus, for a space, the items outside it that its
+ * content is linked to ("shared content"). Ordered by relation (blocks, contains, relation,
+ * related themes, shared), then title.
+ */
+export function trailOf(
+  id: string,
+  allNodes: readonly GraphNode[],
+  edges: readonly GraphEdge[],
+): TrailStop[] {
+  const byId = new Map(allNodes.filter((n) => !n.deleted).map((n) => [n.id, n]));
+  const stops: TrailStop[] = [];
+  const seen = new Set<string>();
+  for (const e of edges) {
+    if (e.deleted || (e.sourceId !== id && e.targetId !== id) || e.sourceId === e.targetId) continue;
+    const other = e.sourceId === id ? e.targetId : e.sourceId;
+    const node = byId.get(other);
+    if (!node || node.metadata.disabled === true) continue;
+    const style = declaredStyle(e, byId);
+    const key = `${other}:${style}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    stops.push({ nodeId: other, style, outgoing: e.sourceId === id, count: 1 });
+  }
+  // a SPACE also leads to what its CONTENT is linked to outside it ("shared content"): the trail
+  // goes straight to that item (entering its space), not just to the space that holds it
+  const self = byId.get(id);
+  if (self?.type === NodeType.SPACE) {
+    const inside = (nodeId: string) => nodeId !== id && visibleStandIn(nodeId, new Set([id]), byId) === id;
+    for (const e of edges) {
+      if (e.deleted || !byId.has(e.sourceId) || !byId.has(e.targetId)) continue;
+      const fromIn = inside(e.sourceId);
+      const toIn = inside(e.targetId);
+      if (fromIn === toIn) continue; // both inside (internal) or neither (not about this content)
+      const other = fromIn ? e.targetId : e.sourceId;
+      if (other === id || byId.get(other)?.metadata.disabled === true) continue;
+      const key = `${other}:shared`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      stops.push({ nodeId: other, style: 'shared', outgoing: true, count: 1 });
+    }
+  }
+  const order: readonly EdgeStyle[] = ['blocks', 'contains', 'reference', 'affinity', 'shared'];
+  const title = (s: TrailStop) => byId.get(s.nodeId)?.title ?? '';
+  return stops.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style) || title(a).localeCompare(title(b)));
 }
 
 /** Ids of the nodes linked to `id` in the scene (declared or derived). */

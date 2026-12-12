@@ -150,6 +150,8 @@ interface GraphState {
   /** Shift+click on a card: first click picks the source, the second links (generic Relation). */
   linkPick(id: string): Promise<void>;
   cancelLink(): void;
+  /** Follows a trail stop: enters the node's space when it is elsewhere, then selects it. */
+  followTrail(id: string): void;
   setHomeBackdrop(kind: BackdropKind): void;
   loadWorkspace(): Promise<void>;
   /** Switch to the authenticated user's workspace (no demo seed; sync enabled). */
@@ -422,6 +424,13 @@ export const useGraphStore = create<GraphState>((set, get) => {
     },
     cancelLink() {
       set({ linkSourceId: null });
+    },
+    followTrail(id) {
+      const { nodes, visibleNodes } = get();
+      const node = nodes.find((n) => n.id === id && !n.deleted);
+      if (!node) return;
+      if (!visibleNodes.some((n) => n.id === id)) get().enterSpace(node.parentId ?? null);
+      get().selectNode(id);
     },
     setShowEdges(on) {
       if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.showEdges', on ? 'on' : 'off');

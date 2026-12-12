@@ -3,12 +3,12 @@ import { Billboard, Grid, MapControls, OrbitControls, Text } from '@react-three/
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { useTranslation } from 'react-i18next';
-import { DIRECTED, EdgeStyle, neighboursOf, SceneEdge, sceneEdges } from '../../domain/model/EdgeView';
+import { neighboursOf, SceneEdge, sceneEdges } from '../../domain/model/EdgeView';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { BlackHole } from './BlackHole';
+import { EdgeLayer, EdgeLayerHandle } from './EdgeLayer';
 import { ICON_TYPE, iconKeyOf, NODE_ICON_PATHS } from '../nodeIcons';
 import { resolveBackdrop } from '../../domain/model/Backdrop';
 import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMaxDistance, orbitMinDistance } from '../focusTransform';
@@ -39,27 +39,7 @@ const _fwdLocal = new THREE.Vector3();
 const _tint = new THREE.Color();
 const _invCloudQuat = new THREE.Quaternion();
 const _focusNode = new THREE.Vector3();
-const _arrowDir = new THREE.Vector3();
-const _arrowQuat = new THREE.Quaternion();
-const _arrowScale = new THREE.Vector3(1, 1, 1);
-const _yAxis = new THREE.Vector3(0, 1, 0);
-
-/**
- * Edge look per relation (docs/roadmap/ARESTAS.md): colour and base opacity. Dashed = derived
- * ("shared content"); fainter = catalog "related themes"; arrows on directed relations.
- */
-const EDGE_LOOK: Readonly<Record<EdgeStyle, { color: string; alpha: number }>> = {
-  reference: { color: '#a9bad6', alpha: 0.7 },
-  blocks: { color: '#f59e0b', alpha: 0.9 },
-  contains: { color: '#60a5fa', alpha: 0.85 },
-  affinity: { color: '#7c8db0', alpha: 0.38 },
-  shared: { color: '#b4a7f5', alpha: 0.6 },
-};
-/** Opacity of the edges NOT touching the selected node (focus highlight). */
-const EDGE_DIMMED = 0.12;
-/** Arrow cone: points along +Y, tip at its origin + height/2. */
-const ARROW_H = 0.22;
-const arrowGeometry = new THREE.ConeGeometry(0.075, ARROW_H, 10);
+const _trailPos = new THREE.Vector3();
 const _centroid = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
 
@@ -393,13 +373,9 @@ function addAtlasUv(shader: { vertexShader: string }): void {
 }
 
 function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }) {
-  const { t } = useTranslation();
   const linkSourceId = useGraphStore((s) => s.linkSourceId);
   const linkPick = useGraphStore((s) => s.linkPick);
-  const solidRef = useRef<THREE.LineSegments>(null!);
-  const dashedRef = useRef<THREE.LineSegments>(null!);
-  const arrowRef = useRef<THREE.InstancedMesh>(null!);
-  const sharedLabelRefs = useRef<(THREE.Group | null)[]>([]);
+  const edgeLayerRef = useRef<EdgeLayerHandle>(null);
   const targets = useGraphStore((s) => s.targets);
   const selectedId = useGraphStore((s) => s.selectedId);
   const labelPlacement = useGraphStore((s) => s.labelPlacement);
@@ -661,74 +637,13 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
 
   const priorities = useMemo(() => nodes.map((n) => priorityOf(n)), [nodes]);
 
-  /**
-   * Scene edges split by how they are drawn: solid lines (declared), dashed (shared content),
-   * arrows (directed). Each entry is [source index, target index, scene edge].
-   */
-  const edgeDraw = useMemo(() => {
-    const index = new Map(nodes.map((n, i) => [n.id, i]));
-    type Item = readonly [number, number, SceneEdge];
-    const solid: Item[] = [];
-    const dashed: Item[] = [];
-    for (const e of scene) {
-      const a = index.get(e.sourceId);
-      const b = index.get(e.targetId);
-      if (a === undefined || b === undefined) continue;
-      (e.style === 'shared' ? dashed : solid).push([a, b, e]);
-    }
-    const arrows = solid.filter(([, , e]) => DIRECTED.has(e.style));
-    return { solid, dashed, arrows };
-  }, [nodes, scene]);
-
-  const solidPositions = useMemo(() => new Float32Array(edgeDraw.solid.length * 6), [edgeDraw]);
-  const dashedPositions = useMemo(() => new Float32Array(edgeDraw.dashed.length * 6), [edgeDraw]);
-
-  /** Focus highlight: the selected node, its neighbours and its edges stand out; the rest dims. */
+  /** Focus highlight: names away from the selected node and its neighbours recede. */
   const focused = useMemo(() => {
     if (!selectedId) return null;
     return { id: selectedId, neighbours: neighboursOf(selectedId, scene) };
   }, [selectedId, scene]);
-  const edgeAlpha = (e: SceneEdge) =>
-    !focused || e.sourceId === focused.id || e.targetId === focused.id
-      ? focused ? Math.min(1, EDGE_LOOK[e.style].alpha + 0.25) : EDGE_LOOK[e.style].alpha
-      : EDGE_DIMMED;
 
-  // per-vertex RGBA (both ends the same): recomputed when edges or the focus change, never per frame
-  const solidColors = useMemo(() => {
-    const out = new Float32Array(edgeDraw.solid.length * 8);
-    const c = new THREE.Color();
-    edgeDraw.solid.forEach(([, , e], k) => {
-      c.set(EDGE_LOOK[e.style].color);
-      const alpha = edgeAlpha(e);
-      out.set([c.r, c.g, c.b, alpha, c.r, c.g, c.b, alpha], k * 8);
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeDraw, focused]);
-  const dashedColors = useMemo(() => {
-    const out = new Float32Array(edgeDraw.dashed.length * 8);
-    const c = new THREE.Color();
-    edgeDraw.dashed.forEach(([, , e], k) => {
-      c.set(EDGE_LOOK[e.style].color);
-      const alpha = edgeAlpha(e);
-      out.set([c.r, c.g, c.b, alpha, c.r, c.g, c.b, alpha], k * 8);
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeDraw, focused]);
-  // arrows: opaque cones, dimmed by darkening toward the background instead of alpha
-  useEffect(() => {
-    const mesh = arrowRef.current;
-    if (!mesh) return;
-    const c = new THREE.Color();
-    const bg = new THREE.Color('#0b1020');
-    edgeDraw.arrows.forEach(([, , e], k) => {
-      c.set(EDGE_LOOK[e.style].color).lerp(bg, 1 - Math.min(1, edgeAlpha(e) / EDGE_LOOK[e.style].alpha));
-      mesh.setColorAt(k, c);
-    });
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeDraw, focused]);
+  const selectedIndex = useMemo(() => nodes.findIndex((n) => n.id === selectedId), [nodes, selectedId]);
 
   // per-instance type tint of the back border (node order): computed when nodes change, never in
   // useFrame. The glass is re-tinted per frame because it is drawn in depth order (see useFrame).
@@ -956,56 +871,17 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
       }
     }
 
-    if (anchors.length === nodes.length * 3) {
-      const fill = (items: typeof edgeDraw.solid, out: Float32Array) => {
-        for (let e = 0; e < items.length; e++) {
-          const a = items[e][0] * 3;
-          const b = items[e][1] * 3;
-          out[e * 6] = anchors[a];
-          out[e * 6 + 1] = anchors[a + 1];
-          out[e * 6 + 2] = anchors[a + 2];
-          out[e * 6 + 3] = anchors[b];
-          out[e * 6 + 4] = anchors[b + 1];
-          out[e * 6 + 5] = anchors[b + 2];
-        }
-      };
-      const solid = solidRef.current;
-      if (solid) {
-        fill(edgeDraw.solid, solidPositions);
-        solid.geometry.attributes.position.needsUpdate = true;
+    // edges, their labels and the Trail follow the anchors of this very frame
+    const edgeLayer = edgeLayerRef.current;
+    if (edgeLayer) {
+      const si = selectedIndex;
+      let trailAt: THREE.Vector3 | null = null;
+      if (si >= 0 && si < cardScale.length) {
+        // under the card, and under its name when names sit below
+        const below = (CHIP_W / 2) * cardScale[si] + 0.28 + (labelPlacement === 'below' ? 0.38 : 0);
+        trailAt = _trailPos.set(cardPos[si * 3], cardPos[si * 3 + 1], cardPos[si * 3 + 2]).addScaledVector(_up, -below);
       }
-      const dashed = dashedRef.current;
-      if (dashed) {
-        fill(edgeDraw.dashed, dashedPositions);
-        dashed.geometry.attributes.position.needsUpdate = true;
-        dashed.computeLineDistances(); // dash pattern follows the moving ends
-        // "shared content (n)" sits at the middle of its dashed line
-        for (let e = 0; e < edgeDraw.dashed.length; e++) {
-          const g = sharedLabelRefs.current[e];
-          if (!g) continue;
-          g.position.set(
-            (dashedPositions[e * 6] + dashedPositions[e * 6 + 3]) / 2,
-            (dashedPositions[e * 6 + 1] + dashedPositions[e * 6 + 4]) / 2,
-            (dashedPositions[e * 6 + 2] + dashedPositions[e * 6 + 5]) / 2,
-          );
-        }
-      }
-      // arrows: tip on the target's anchor, pointing from source to target
-      const arrows = arrowRef.current;
-      if (arrows) {
-        for (let k = 0; k < edgeDraw.arrows.length; k++) {
-          const a = edgeDraw.arrows[k][0] * 3;
-          const b = edgeDraw.arrows[k][1] * 3;
-          _arrowDir.set(anchors[b] - anchors[a], anchors[b + 1] - anchors[a + 1], anchors[b + 2] - anchors[a + 2]);
-          if (_arrowDir.lengthSq() < 1e-6) _arrowDir.set(0, 1, 0);
-          _arrowDir.normalize();
-          _arrowQuat.setFromUnitVectors(_yAxis, _arrowDir);
-          _position.set(anchors[b], anchors[b + 1], anchors[b + 2]).addScaledVector(_arrowDir, -ARROW_H / 2);
-          _matrix.compose(_position, _arrowQuat, _arrowScale);
-          arrows.setMatrixAt(k, _matrix);
-        }
-        arrows.instanceMatrix.needsUpdate = true;
-      }
+      edgeLayer.update(anchors, trailAt);
     }
   });
 
@@ -1216,55 +1092,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
           />
         </instancedMesh>
       )}
-      {/* edges (docs/roadmap/ARESTAS.md): keyed by count, since buffer sizes are fixed per geometry */}
-      <group visible={showEdges}>
-        <lineSegments key={`solid-${edgeDraw.solid.length}`} ref={solidRef} frustumCulled={false}>
-          <bufferGeometry>
-            <bufferAttribute attach="attributes-position" args={[solidPositions, 3]} />
-            <bufferAttribute attach="attributes-color" args={[solidColors, 4]} />
-          </bufferGeometry>
-          <lineBasicMaterial vertexColors transparent depthWrite={false} />
-        </lineSegments>
-        <lineSegments key={`dashed-${edgeDraw.dashed.length}`} ref={dashedRef} frustumCulled={false}>
-          <bufferGeometry>
-            <bufferAttribute attach="attributes-position" args={[dashedPositions, 3]} />
-            <bufferAttribute attach="attributes-color" args={[dashedColors, 4]} />
-          </bufferGeometry>
-          <lineDashedMaterial vertexColors transparent depthWrite={false} dashSize={0.18} gapSize={0.12} />
-        </lineSegments>
-        {edgeDraw.arrows.length > 0 && (
-          <instancedMesh
-            key={`arrows-${edgeDraw.arrows.length}`}
-            ref={arrowRef}
-            args={[arrowGeometry, undefined, edgeDraw.arrows.length]}
-            frustumCulled={false}
-          >
-            <meshBasicMaterial toneMapped={false} />
-          </instancedMesh>
-        )}
-        {edgeDraw.dashed.map(([, , e], k) => (
-          <group
-            key={e.key}
-            ref={(el) => {
-              sharedLabelRefs.current[k] = el;
-            }}
-          >
-            <Billboard>
-              <Text
-                fontSize={0.15}
-                color={EDGE_LOOK.shared.color}
-                fillOpacity={focused && e.sourceId !== focused.id && e.targetId !== focused.id ? 0.25 : 0.9}
-                outlineWidth={0.01}
-                outlineColor="#0b1020"
-                renderOrder={9}
-              >
-                {t('links.sharedContent', { count: e.count })}
-                <meshBasicMaterial depthTest={false} depthWrite={false} transparent toneMapped={false} />
-              </Text>
-            </Billboard>
-          </group>
-        ))}
-      </group>
+      <EdgeLayer ref={edgeLayerRef} nodes={nodes} scene={scene} selectedId={selectedId} visible={showEdges} />
       {nodes.map((n, i) => (
         <group
           key={n.id}

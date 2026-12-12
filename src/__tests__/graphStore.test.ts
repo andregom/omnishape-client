@@ -49,6 +49,15 @@ describe('graphStore', () => {
     // specialise it without relinking
     await store.getState().setEdgeRelation(made.id, RelationType.BLOCKS);
     expect(store.getState().edges.find((e) => e.id === made.id)!.relationType).toBe(RelationType.BLOCKS);
+
+    // the Trail walks back: from inside Health to the note at the root, then into the space again
+    store.getState().enterSpace(null);
+    store.getState().followTrail(inside.id);
+    expect(store.getState().currentSpaceId).toBe(health.id);
+    expect(store.getState().selectedId).toBe(inside.id);
+    store.getState().followTrail(a.id);
+    expect(store.getState().currentSpaceId).toBeNull();
+    expect(store.getState().selectedId).toBe(a.id);
   });
 
   it('spaces: entering shows the content, creating lands inside, going up focuses where you were', async () => {
