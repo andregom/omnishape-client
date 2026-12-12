@@ -1,7 +1,8 @@
 import { GraphNode } from '../../domain/model/GraphNode';
 import { NodeType } from '../../domain/model/NodeType';
 import { SpacePreset } from '../../domain/model/Space';
-import { CATALOG_VERSION, PresetTemplate, ROOT_SPACES } from '../../domain/model/spaceCatalog';
+import { RelationType } from '../../domain/model/RelationType';
+import { CATALOG_VERSION, PresetTemplate, ROOT_SPACES, SPACE_AFFINITIES } from '../../domain/model/spaceCatalog';
 import { IGraphRepository } from '../../domain/port/IGraphRepository';
 import { deterministicUuid } from '../../domain/service/deterministicId';
 import { ManageNode } from './ManageNode';
@@ -20,6 +21,11 @@ export interface SpaceLabels {
 /** Id of a default root space: the same on every device of the workspace (see deterministicId). */
 export function rootSpaceId(workspaceId: string, key: string): string {
   return deterministicUuid(`omnishape:root-space:${workspaceId}:${key}`);
+}
+
+/** Id of a "related themes" edge between two default spaces: the same on every device. */
+export function affinityEdgeId(workspaceId: string, a: string, b: string): string {
+  return deterministicUuid(`omnishape:affinity:${workspaceId}:${a}:${b}`);
 }
 
 /** A catalog preset turned into stored data, in the caller's language. */
@@ -76,6 +82,7 @@ export class SeedRootSpaces {
       });
       created.push(node.id);
     }
+    await this.linkAffinities(workspaceId, ownerId);
     return created;
   }
 
@@ -87,11 +94,13 @@ export class SeedRootSpaces {
   async upgrade(workspaceId: string, labels: SpaceLabels): Promise<number> {
     const nodes = await this.repository.listNodes(workspaceId);
     let changed = 0;
+    let linkOwner: string | undefined;
     for (const node of nodes) {
       const template = this.templateOf(node);
       if (!template) continue;
       const version = typeof node.metadata.catalogVersion === 'number' ? node.metadata.catalogVersion : 1;
       if (version >= CATALOG_VERSION) continue;
+      if (version < 4) linkOwner = node.ownerId;
       const metadata: Record<string, unknown> = { ...node.metadata, catalogVersion: CATALOG_VERSION };
       if (node.metadata.presetsCustomized !== true) {
         metadata.presets = template.presets.map((p) => buildPreset(p, labels));
@@ -105,7 +114,22 @@ export class SeedRootSpaces {
       });
       changed++;
     }
+    if (linkOwner) await this.linkAffinities(workspaceId, linkOwner);
     return changed;
+  }
+
+  /** "Related themes" between default spaces (catalog v4); skips pairs already linked or missing. */
+  private async linkAffinities(workspaceId: string, ownerId: string): Promise<void> {
+    const nodes = await this.repository.listNodes(workspaceId);
+    const edges = await this.repository.listEdges(workspaceId);
+    const live = new Set(nodes.filter((n) => !n.deleted).map((n) => n.id));
+    for (const [a, b] of SPACE_AFFINITIES) {
+      const id = affinityEdgeId(workspaceId, a, b);
+      const sourceId = rootSpaceId(workspaceId, a);
+      const targetId = rootSpaceId(workspaceId, b);
+      if (!live.has(sourceId) || !live.has(targetId) || edges.some((e) => e.id === id)) continue;
+      await this.manageNode.link({ id, workspaceId, ownerId, sourceId, targetId, relationType: RelationType.REFERENCE });
+    }
   }
 
   private templateOf(node: GraphNode) {

@@ -30,8 +30,23 @@ export interface RootSpaceTemplate {
  * Bump when the default presets change: spaces still carrying untouched defaults from an
  * older version get the new ones (SeedRootSpaces.upgrade); spaces the user edited keep theirs.
  */
-/** 3: presets carry their icon (`defaults.icon` = preset id), shown on the cards they create. */
-export const CATALOG_VERSION = 3;
+/**
+ * 3: presets carry their icon (`defaults.icon` = preset id), shown on the cards they create.
+ * 4: default spaces linked as "related themes" (SPACE_AFFINITIES).
+ */
+export const CATALOG_VERSION = 4;
+
+/**
+ * Default spaces linked as "related themes" (docs/roadmap/ARESTAS.md): REFERENCE edges with a
+ * deterministic id, created once. There is no "academic life" space: academic work is a Readings
+ * preset, and Readings ↔ Professional dashboard carries that bridge.
+ */
+export const SPACE_AFFINITIES: readonly (readonly [string, string])[] = [
+  ['health', 'exercises'],
+  ['exercises', 'personalDevelopment'],
+  ['personalDevelopment', 'readings'],
+  ['readings', 'professionalDashboard'],
+];
 
 export const ROOT_SPACES: readonly RootSpaceTemplate[] = [
   {

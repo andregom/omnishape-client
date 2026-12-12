@@ -143,6 +143,13 @@ interface GraphState {
   /** Links two nodes (no self-links, no duplicates of the same relation). */
   linkNodes(sourceId: string, targetId: string, relation: RelationType): Promise<void>;
   unlinkEdge(edgeId: string): Promise<void>;
+  /** Changes an existing link's relation (generic Relation ⇄ Blocks ⇄ Contains). */
+  setEdgeRelation(edgeId: string, relation: RelationType): Promise<void>;
+  /** "Link in the scene": Shift+click a card starts a link from it; null = not linking. */
+  linkSourceId: string | null;
+  /** Shift+click on a card: first click picks the source, the second links (generic Relation). */
+  linkPick(id: string): Promise<void>;
+  cancelLink(): void;
   setHomeBackdrop(kind: BackdropKind): void;
   loadWorkspace(): Promise<void>;
   /** Switch to the authenticated user's workspace (no demo seed; sync enabled). */
@@ -262,6 +269,30 @@ export const useGraphStore = create<GraphState>((set, get) => {
         })),
       },
     });
+    // "shared content" (ARESTAS.md): linked items inside two spaces join the spaces at the home
+    const nutritionist = await manageNode.create({
+      workspaceId,
+      ownerId,
+      parentId: rootSpaceId(workspaceId, 'health'),
+      type: NodeType.EVENT,
+      title: i18n.t('demo.nutritionist'),
+      metadata: { kind: 'appointment', icon: 'appointment', priority: 4 },
+    });
+    const trainingPlan = await manageNode.create({
+      workspaceId,
+      ownerId,
+      parentId: rootSpaceId(workspaceId, 'exercises'),
+      type: NodeType.TASK,
+      title: i18n.t('demo.trainingPlan'),
+      metadata: { kind: 'checklist', icon: 'strength', priority: 3 },
+    });
+    await manageNode.link({
+      workspaceId,
+      ownerId,
+      sourceId: nutritionist.id,
+      targetId: trainingPlan.id,
+      relationType: RelationType.REFERENCE,
+    });
   }
 
   /** Preferences from the synced system node override the device's (REQUISITOS #9). */
@@ -371,6 +402,26 @@ export const useGraphStore = create<GraphState>((set, get) => {
       if (!edge) return;
       await manageNode.unlink(edge);
       set({ edges: await graphRepository.listEdges(workspaceId) });
+    },
+    async setEdgeRelation(edgeId, relation) {
+      const { workspaceId, edges } = get();
+      const edge = edges.find((e) => e.id === edgeId);
+      if (!edge || edge.relationType === relation) return;
+      await manageNode.retype(edge, relation);
+      set({ edges: await graphRepository.listEdges(workspaceId) });
+    },
+    linkSourceId: null,
+    async linkPick(id) {
+      const source = get().linkSourceId;
+      if (source === null || source === id) {
+        set({ linkSourceId: source === id ? null : id });
+        return;
+      }
+      set({ linkSourceId: null });
+      await get().linkNodes(source, id, RelationType.REFERENCE);
+    },
+    cancelLink() {
+      set({ linkSourceId: null });
     },
     setShowEdges(on) {
       if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.showEdges', on ? 'on' : 'off');

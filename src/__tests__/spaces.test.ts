@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildPreset, SeedRootSpaces, rootSpaceId } from '../application/usecase/SeedRootSpaces';
+import { affinityEdgeId, buildPreset, SeedRootSpaces, rootSpaceId } from '../application/usecase/SeedRootSpaces';
 import { ManageNode } from '../application/usecase/ManageNode';
 import { createNode, GraphNode } from '../domain/model/GraphNode';
 import { NodeType } from '../domain/model/NodeType';
 import { canChangeType, childCount, childrenOf, descendantsOf, effectivePresets, presetsOf, spacePath, spaceTree } from '../domain/model/Space';
-import { CATALOG_VERSION, ROOT_SPACES } from '../domain/model/spaceCatalog';
+import { CATALOG_VERSION, ROOT_SPACES, SPACE_AFFINITIES } from '../domain/model/spaceCatalog';
 import { deterministicUuid } from '../domain/service/deterministicId';
 import { HlcClock } from '../domain/service/HlcClock';
 import { InMemoryGraphRepository } from '../infra/persistence/InMemoryGraphRepository';
@@ -101,7 +101,41 @@ describe('SeedRootSpaces', () => {
     const readings = spaces.find((s) => s.id === rootSpaceId(W, 'readings'))!;
     expect(readings.title).toBe('S:readings');
     expect(presetsOf(readings).map((p) => p.label)).toContain('P:book');
-    expect((await outbox.pending(W, 100)).length).toBe(ROOT_SPACES.length);
+    // spaces + the "related themes" edges between them (catalog v4), all synced
+    expect((await outbox.pending(W, 100)).length).toBe(ROOT_SPACES.length + SPACE_AFFINITIES.length);
+  });
+
+  it('links default spaces as "related themes" once, with the same edge ids on every device', async () => {
+    const { repo, seed } = setup();
+    await seed.execute(W, 'o', labels);
+    const edges = await repo.listEdges(W);
+    expect(edges).toHaveLength(SPACE_AFFINITIES.length);
+    const [a, b] = SPACE_AFFINITIES[0];
+    const first = edges.find((e) => e.id === affinityEdgeId(W, a, b))!;
+    expect(first).toMatchObject({ sourceId: rootSpaceId(W, a), targetId: rootSpaceId(W, b), relationType: 'REFERENCE' });
+  });
+
+  it('upgrade to catalog v4 adds the related themes once; a removed one does not come back', async () => {
+    const { repo, seed } = setup();
+    const manage = new ManageNode(repo, new InMemoryOutboxStore(), new HlcClock('t'));
+    // a v3 workspace: default spaces, no edges yet
+    for (const t of ROOT_SPACES) {
+      await manage.create({
+        id: rootSpaceId(W, t.key),
+        workspaceId: W,
+        ownerId: 'o',
+        type: NodeType.SPACE,
+        title: `S:${t.key}`,
+        metadata: { kind: 'area', catalogKey: t.key, catalogVersion: 3 },
+      });
+    }
+    expect(await seed.upgrade(W, labels)).toBe(ROOT_SPACES.length);
+    const edges = await repo.listEdges(W);
+    expect(edges).toHaveLength(SPACE_AFFINITIES.length);
+    // the user removes one; later upgrades (already v4) never bring it back
+    await manage.unlink(edges[0]);
+    expect(await seed.upgrade(W, labels)).toBe(0);
+    expect(await repo.listEdges(W)).toHaveLength(SPACE_AFFINITIES.length - 1);
   });
 
   it('same ids on every device of a workspace; different per workspace', () => {

@@ -215,6 +215,8 @@
     "book": "Clean Architecture",
     "program": "Cleaning",
     "shoppingList": "Shopping list",
+    "nutritionist": "Nutritionist appointment",
+    "trainingPlan": "Training plan",
     "items": {
       "detergent": "Detergent",
       "sponges": "Sponges",
@@ -371,11 +373,18 @@
     "relationLabel": "Relation",
     "link": "Link",
     "remove": "Remove link with {{node}}",
+    "relationOf": "Relation with {{node}}",
     "relation": {
-      "REFERENCE": "Reference",
+      "REFERENCE": "Relation",
       "BLOCKS": "Blocks",
-      "PARENT_CHILD": "Parent → child"
-    }
+      "PARENT_CHILD": "Contains"
+    },
+    "affinity": "related themes",
+    "sharedContent_one": "shared content ({{count}})",
+    "sharedContent_other": "shared content ({{count}})",
+    "sceneHint": "Shift + click two cards to link them",
+    "picking": "Linking from “{{node}}”: click the target card (it may be in another space)",
+    "cancel": "Cancel (Esc)"
   },
   "items": {
     "mode": "Completion",

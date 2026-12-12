@@ -14,6 +14,7 @@ import { SpaceBreadcrumbs } from './ui/components/SpaceBreadcrumbs';
 import { SettingsMenu } from './ui/components/SettingsMenu';
 import { EmptySpaceHint } from './ui/components/EmptySpaceHint';
 import { UndoToast } from './ui/components/UndoToast';
+import { LinkHint } from './ui/components/LinkHint';
 import { SyncPrompt } from './ui/components/SyncPrompt';
 import { SyncPanel } from './ui/components/SyncPanel';
 import { useAuthStore } from './ui/store/authStore';
@@ -52,6 +53,7 @@ export default function App() {
           <SettingsMenu />
           <EmptySpaceHint />
           <UndoToast />
+          <LinkHint />
           <SyncPrompt />
           <NodeA11yList />
           <ModeNotice />

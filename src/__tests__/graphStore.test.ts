@@ -20,10 +20,35 @@ describe('graphStore', () => {
     await Promise.all([store.getState().loadWorkspace(), store.getState().loadWorkspace()]);
     expect(store.getState().mode).toBe('demo');
     // 8 sample nodes + 7 default root spaces + a book, a program and its list inside them
-    expect(store.getState().nodes).toHaveLength(18);
+    // + an appointment (Health) linked to a training plan (Exercises): "shared content"
+    expect(store.getState().nodes).toHaveLength(20);
     expect(store.getState().nodes.filter((n) => n.type === 'SPACE')).toHaveLength(8);
     // the root shows the loose samples and the root spaces, not what is inside them
     expect(store.getState().visibleNodes).toHaveLength(15);
+  });
+
+  it('links in the scene: Shift+click picks a source, the next card links (generic Relation), may cross spaces', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    const a = store.getState().visibleNodes.find((n) => n.type === 'NOTE')!;
+    const before = store.getState().edges.length;
+    await store.getState().linkPick(a.id);
+    expect(store.getState().linkSourceId).toBe(a.id);
+    await store.getState().linkPick(a.id); // same card again: cancels
+    expect(store.getState().linkSourceId).toBeNull();
+    await store.getState().linkPick(a.id);
+    const health = store.getState().visibleNodes.find((n) => n.metadata.catalogKey === 'health')!;
+    store.getState().enterSpace(health.id); // the pending source survives entering a space
+    expect(store.getState().linkSourceId).toBe(a.id);
+    const inside = store.getState().visibleNodes[0];
+    await store.getState().linkPick(inside.id);
+    expect(store.getState().linkSourceId).toBeNull();
+    const made = store.getState().edges.find((e) => e.sourceId === a.id && e.targetId === inside.id)!;
+    expect(made.relationType).toBe(RelationType.REFERENCE);
+    expect(store.getState().edges.length).toBe(before + 1);
+    // specialise it without relinking
+    await store.getState().setEdgeRelation(made.id, RelationType.BLOCKS);
+    expect(store.getState().edges.find((e) => e.id === made.id)!.relationType).toBe(RelationType.BLOCKS);
   });
 
   it('spaces: entering shows the content, creating lands inside, going up focuses where you were', async () => {

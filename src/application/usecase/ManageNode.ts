@@ -113,6 +113,14 @@ export class ManageNode {
     return edge;
   }
 
+  /** Specialises (or generalises) a link: same edge, new relation, synced like any change. */
+  async retype(edge: GraphEdge, relationType: GraphEdge['relationType']): Promise<GraphEdge> {
+    const updated: GraphEdge = { ...edge, relationType, hlcTimestamp: this.clock.tick() };
+    await this.repository.upsertEdge(updated);
+    await this.outbox.append(updated.workspaceId, 'EDGE', toEdgePayload(updated), updated.hlcTimestamp);
+    return updated;
+  }
+
   /** Removes a link (tombstone, synced). */
   async unlink(edge: GraphEdge): Promise<void> {
     const removed: GraphEdge = { ...edge, deleted: true, hlcTimestamp: this.clock.tick() };

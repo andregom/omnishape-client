@@ -101,7 +101,10 @@ test('shortcuts: under the selected space, fill the form, and are editable in pl
   await expect(page.getByLabel('Title')).toHaveValue('Strength workout');
   await expect(page.getByRole('checkbox', { name: 'Squats · 3×12' })).toBeVisible();
   await page.getByRole('button', { name: 'Create' }).click();
-  await expect(page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem')).toHaveText(['Strength workout']);
+  // Exercises already holds the demo's training plan (linked to Health: "shared content")
+  await expect(
+    page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem').filter({ hasText: 'Strength workout' }),
+  ).toHaveCount(1);
 
   // edit in place: rename and remove, saved in the space
   await here.getByRole('button', { name: 'Edit' }).click();
@@ -177,8 +180,9 @@ test('an empty space draws no card at all (stray card bug, 2026-12-11)', async (
   await page.goto('/');
   const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
   await expect(nodes).toHaveCount(15, { timeout: 20_000 });
-  await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Health', exact: true }).click();
-  await expect(page.getByText('“Health” is empty')).toBeVisible({ timeout: 20_000 });
+  // Day to Day Life stays empty in the demo (Health and Exercises hold the shared-content sample)
+  await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Day to Day Life', exact: true }).click();
+  await expect(page.getByText('“Day to Day Life” is empty')).toBeVisible({ timeout: 20_000 });
   await expect(nodes).toHaveCount(0);
   await page.waitForTimeout(1500);
   // count card instances actually in the scene: the empty hint must not sit over a stray card
@@ -208,9 +212,15 @@ test('links: a node is linked to another from its panel, and the link can be rem
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const links = page.getByRole('region', { name: 'Links' });
   await links.getByLabel('Link to').selectOption({ label: 'Health' });
-  await links.getByLabel('Relation').selectOption('BLOCKS');
+  await links.getByLabel('Relation', { exact: true }).selectOption('BLOCKS');
   await links.getByRole('button', { name: 'Link', exact: true }).click();
-  await expect(links.getByRole('listitem')).toHaveText(['→ Health · Blocks✕']);
+  await expect(links.getByRole('listitem')).toHaveCount(1);
+  await expect(links.getByRole('listitem')).toContainText('→ Health');
+  // each link shows its relation, and can be generalised back to a plain Relation in place
+  const kind = links.getByRole('combobox', { name: 'Relation with Health' });
+  await expect(kind).toHaveValue('BLOCKS');
+  await kind.selectOption('REFERENCE');
+  await expect(kind).toHaveValue('REFERENCE');
   await links.getByRole('button', { name: 'Remove link with Health' }).click();
   await expect(links.getByRole('listitem')).toHaveCount(0);
 });

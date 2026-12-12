@@ -215,6 +215,8 @@
     "book": "Arquitetura Limpa",
     "program": "Faxina",
     "shoppingList": "Lista de compras",
+    "nutritionist": "Consulta com nutricionista",
+    "trainingPlan": "Plano de treino",
     "items": {
       "detergent": "Detergente",
       "sponges": "Esponjas",
@@ -371,11 +373,18 @@
     "relationLabel": "Relação",
     "link": "Ligar",
     "remove": "Remover ligação com {{node}}",
+    "relationOf": "Relação com {{node}}",
     "relation": {
-      "REFERENCE": "Referência",
+      "REFERENCE": "Relação",
       "BLOCKS": "Bloqueia",
-      "PARENT_CHILD": "Pai → filho"
-    }
+      "PARENT_CHILD": "Contém"
+    },
+    "affinity": "temas afins",
+    "sharedContent_one": "conteúdo em comum ({{count}})",
+    "sharedContent_other": "conteúdo em comum ({{count}})",
+    "sceneHint": "Shift + clique em dois cards para ligá-los",
+    "picking": "Ligando a partir de “{{node}}”: clique no card de destino (pode ser em outro espaço)",
+    "cancel": "Cancelar (Esc)"
   },
   "items": {
     "mode": "Conclusão",

@@ -161,7 +161,7 @@ function ItemsEditor({ id, value, onChange }: { id: string; value: string; onCha
           aria-label={t('items.kind')}
           value={kind}
           onChange={(e) => setKind(e.target.value as TaskItemKind)}
-          className={`${inputClass} w-28 shrink-0`}
+          className={`${inputClass} max-w-[7rem] shrink-0`}
         >
           {TASK_ITEM_KINDS.map((k) => (
             <option key={k} value={k} disabled={k === 'subtask' && !parentForSubtask}>
@@ -915,6 +915,7 @@ function NodeLinks({ node }: { node: GraphNode }) {
   const edges = useGraphStore((s) => s.edges);
   const linkNodes = useGraphStore((s) => s.linkNodes);
   const unlinkEdge = useGraphStore((s) => s.unlinkEdge);
+  const setEdgeRelation = useGraphStore((s) => s.setEdgeRelation);
   const [target, setTarget] = useState('');
   const [relation, setRelation] = useState<RelationType>(RelationType.REFERENCE);
   const titleOf = (id: string) => nodes.find((n) => n.id === id)?.title ?? '?';
@@ -934,9 +935,21 @@ function NodeLinks({ node }: { node: GraphNode }) {
           {mine.map((e) => (
             <li key={e.id} className="flex items-center justify-between gap-2 text-xs text-slate-300">
               <span className="min-w-0 truncate">
-                {e.sourceId === node.id ? '→' : '←'} {titleOf(e.sourceId === node.id ? e.targetId : e.sourceId)}{' '}
-                <span className="text-slate-500">· {t(`links.relation.${e.relationType}`)}</span>
+                {e.sourceId === node.id ? '→' : '←'} {titleOf(e.sourceId === node.id ? e.targetId : e.sourceId)}
               </span>
+              {/* the generic Relation can be specialised (and back) without relinking */}
+              <select
+                aria-label={t('links.relationOf', { node: titleOf(e.sourceId === node.id ? e.targetId : e.sourceId) })}
+                value={e.relationType}
+                onChange={(ev) => void setEdgeRelation(e.id, ev.target.value as RelationType)}
+                className="ml-auto w-24 shrink-0 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[11px] text-slate-400"
+              >
+                {Object.values(RelationType).map((r) => (
+                  <option key={r} value={r}>
+                    {t(`links.relation.${r}`)}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 onClick={() => void unlinkEdge(e.id)}
@@ -969,7 +982,7 @@ function NodeLinks({ node }: { node: GraphNode }) {
           aria-label={t('links.relationLabel')}
           value={relation}
           onChange={(e) => setRelation(e.target.value as RelationType)}
-          className={`${inputClass} w-28 shrink-0`}
+          className={`${inputClass} max-w-[7rem] shrink-0`}
         >
           {Object.values(RelationType).map((r) => (
             <option key={r} value={r}>
@@ -989,6 +1002,7 @@ function NodeLinks({ node }: { node: GraphNode }) {
           {t('links.link')}
         </button>
       </div>
+      <p className="mt-1.5 text-[11px] text-slate-500">{t('links.sceneHint')}</p>
     </section>
   );
 }
