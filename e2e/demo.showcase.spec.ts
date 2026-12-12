@@ -259,7 +259,12 @@ test('selecting a card opens its panel AND options around it; the icon is chosen
 
   // Details: the sheet comes to the front with a double turn (a real rotation, not a slide)
   await panel.getByRole('button', { name: 'Send panel back' }).click();
-  await expect(panel).toHaveAttribute('data-forward', 'false');
+  // the way back flips once too (mirrored), while the sheet returns to the side
+  await expect(panel).toHaveAttribute('data-forward', 'back');
+  const back = await panel.evaluate((el) =>
+    el.getAnimations().map((a) => (a as CSSAnimation).animationName),
+  );
+  expect(back).toContain('detail-panel-return');
   await ring.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(panel).toHaveAttribute('data-forward', 'true');
   const spin = await panel.evaluate((el) =>

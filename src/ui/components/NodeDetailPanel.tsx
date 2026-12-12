@@ -1150,6 +1150,12 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
   const bringPanelForward = useGraphStore((s) => s.bringPanelForward);
 
   const node = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId]);
+  // three states for the sheet: at the side, at the front, and back at the side AFTER being at the
+  // front (that return flips like the way there; a sheet that just appeared only slides in)
+  const [beenForward, setBeenForward] = useState<string | null>(null);
+  const sheetKey = node?.id ?? 'new';
+  if (forward && beenForward !== sheetKey) setBeenForward(sheetKey);
+  const sheetState = forward ? 'true' : beenForward === sheetKey ? 'back' : 'false';
   const spaceName = useMemo(
     () => nodes.find((n) => n.id === currentSpaceId)?.title ?? t('nav.root'),
     [nodes, currentSpaceId, t],
@@ -1168,11 +1174,11 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
     <aside
       id="node-details"
       key={node?.id ?? 'new' /* a new node slides in again */}
-      data-forward={forward}
+      data-forward={sheetState}
       onPointerDownCapture={() => bringPanelForward(true)}
       onFocusCapture={() => bringPanelForward(true)}
       style={{ ['--tint' as string]: TYPE_COLORS[node?.type ?? ''] ?? '#38bdf8' }}
-      className="detail-panel absolute z-30 flex flex-col overflow-y-auto px-4 py-3"
+      className="detail-panel absolute z-30 flex flex-col overflow-y-auto"
       aria-label={node ? t('detail.title') : t('detail.newTitle')}
     >
       <div className="mb-3 flex items-start justify-between gap-2">
