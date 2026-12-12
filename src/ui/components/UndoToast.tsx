@@ -21,7 +21,7 @@ export const UndoToast = memo(function UndoToast() {
 
   if (!undo) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-12 z-20 flex justify-center px-4">
+    <div className="pointer-events-none absolute inset-x-0 bottom-12 z-40 flex justify-center px-4">
       <div
         role="status"
         className="pointer-events-auto flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/95 px-4 py-2 text-xs text-slate-200 shadow-lg"

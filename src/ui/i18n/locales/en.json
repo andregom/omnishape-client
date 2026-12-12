@@ -389,8 +389,8 @@
       "PARENT_CHILD": "Contains"
     },
     "sceneHint": "Shift + click two cards to link them",
-    "picking": "Linking from “{{node}}”: click the target card (it may be in another space)",
-    "cancel": "Cancel (Esc)",
+    "picking": "Linking from “{{node}}”: choose the other node (it may be in another space)",
+    "cancel": "Cancel link",
     "kind": {
       "reference": "relation",
       "blocks": "blocks",

@@ -23,18 +23,22 @@ export const LinkHint = memo(function LinkHint() {
 
   if (!sourceId) return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center px-4">
+    <div className="pointer-events-none absolute inset-x-0 top-14 z-40 flex justify-center px-4">
       <div
         role="status"
         className="pointer-events-auto flex items-center gap-3 rounded-lg border border-teal-500/40 bg-slate-900/95 px-4 py-2 text-xs text-slate-200 shadow-lg"
       >
         <span>{t('links.picking', { node: title })}</span>
+        <kbd className="rounded border border-slate-600 px-1 text-[10px] text-slate-400">Esc</kbd>
+        {/* abort the link: back to normal, nothing created */}
         <button
           type="button"
           onClick={cancelLink}
-          className="rounded px-2 py-0.5 font-medium text-teal-300 hover:bg-teal-500/10 hover:text-teal-200"
+          aria-label={t('links.cancel')}
+          title={t('links.cancel')}
+          className="rounded px-1.5 py-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
         >
-          {t('links.cancel')}
+          ✕
         </button>
       </div>
     </div>

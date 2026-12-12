@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, type Ref } from 'react';
 import * as THREE from 'three';
 import { BACK_SPACE_LAYER } from '../spaceLens';
 
@@ -102,7 +102,18 @@ const glowFragment = /* glsl */ `
   }
 `;
 
-export function BlackHole({ centre, scale = 1, animate }: { centre: THREE.Vector3; scale?: number; animate: boolean }) {
+export function BlackHole({
+  centre,
+  scale = 1,
+  animate,
+  bodyRef,
+}: {
+  centre: THREE.Vector3;
+  scale?: number;
+  animate: boolean;
+  /** The singularity itself (not the stars): the scene shrinks it when it would stand in front of the selected node (law F7). */
+  bodyRef?: Ref<THREE.Group>;
+}) {
   const disk = useRef<THREE.Mesh>(null!);
   const stars = useMemo(() => {
     // deterministic pseudo-random shell of stars (same sky on every visit)
@@ -126,6 +137,7 @@ export function BlackHole({ centre, scale = 1, animate }: { centre: THREE.Vector
 
   return (
     <group position={centre} scale={scale}>
+      <group ref={bodyRef}>
       {/* event horizon: opaque, writes depth — cards behind it are hidden. Disk, jets and glow are
           drawn AFTER the cards (renderOrder 4) with depth test (law F1): in front of a card they
           show over it, behind it they are hidden by its face (cards write depth). */}
@@ -171,6 +183,7 @@ export function BlackHole({ centre, scale = 1, animate }: { centre: THREE.Vector
           />
         </mesh>
       </Billboard>
+      </group>
       {/* back space: on the lens layer, so the cursor bends it (ui/spaceLens.ts) */}
       <points renderOrder={0} onUpdate={(o) => o.layers.set(BACK_SPACE_LAYER)}>
         <bufferGeometry>

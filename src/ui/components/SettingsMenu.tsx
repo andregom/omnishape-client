@@ -62,7 +62,7 @@ export const SettingsMenu = memo(function SettingsMenu() {
   const setShowEdges = useGraphStore((s) => s.setShowEdges);
   const setMotion = useGraphStore((s) => s.setMotion);
   return (
-    <div className="absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
+    <div className="absolute right-3 top-3 z-40 flex flex-col items-end gap-2">
       {/* always exposed */}
       <div className="flex items-center gap-2">
         <button

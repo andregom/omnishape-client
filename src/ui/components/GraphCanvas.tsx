@@ -45,6 +45,33 @@ const _invCloudQuat = new THREE.Quaternion();
 const _focusNode = new THREE.Vector3();
 const _trailPos = new THREE.Vector3();
 const _actionsAt = new THREE.Vector3();
+const _ray = new THREE.Vector3();
+/**
+ * The selected card is always the frontmost (spec visual-language §2.1): any card closer to the
+ * camera than it, plus this gap (layout units), recedes along its own line of sight until it is
+ * behind. Along the ray it keeps its place on screen, only deeper (smaller): the spatial
+ * arrangement holds, and the options around the selected card never sit over a nearer card.
+ */
+const FRONT_GAP = 1.2;
+/** How fast a card recedes / comes back (1/s, exponential). */
+const RECEDE_FOLLOW = 6;
+/**
+ * The selected card has limited freedom: dragged, it moves at most this far (layout units) from
+ * where the drag began, and at the same depth (the drag plane faces the camera), so it never
+ * leaves the focus region nor goes behind other cards. Other cards stay free.
+ */
+const FOCUS_DRAG_RADIUS = 1.2;
+/**
+ * While a node is selected it is LOCKED at the centre of the view: the orbit turns around the
+ * node itself (it never leaves the centre), panning is off, and the distance stays in a short
+ * range. Deselecting gives the camera its freedom back.
+ */
+const LOCK_MIN_DISTANCE = 4;
+const LOCK_MAX_DISTANCE = 11;
+const _lockAt = new THREE.Vector3();
+const _holeAt = new THREE.Vector3();
+const _releaseAt = new THREE.Vector3();
+const _dragStart = new THREE.Vector3();
 
 const _centroid = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
@@ -397,6 +424,12 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
   const hoverLightRef = useRef<THREE.PointLight>(null!);
   const hoveredRef = useRef(-1);
   const hoverAnimRef = useRef<Float32Array>(new Float32Array(0));
+  /** Extra depth each card currently recedes by, so the selected one stays in front (eased). */
+  const recedeRef = useRef<Float32Array>(new Float32Array(0));
+  /** The singularity's body: shrinks away while it would stand in front of the selected node. */
+  const holeBodyRef = useRef<THREE.Group>(null);
+  /** After a deselection: the orbit centre glides back to the cloud's centre (local point), then null. */
+  const releaseRef = useRef<THREE.Vector3 | null>(null);
   const tiltRef = useRef({ x: 0, y: 0 });
   const tiltSmoothRef = useRef({ x: 0, y: 0 });
   /** Final per-frame card centre (incl. hover lift) and scale, so labels follow the card. */
@@ -422,6 +455,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     target: THREE.Vector3;
     minDistance: number;
     maxDistance: number;
+    enablePan: boolean;
     update(): void;
     addEventListener(type: string, fn: () => void): void;
     removeEventListener(type: string, fn: () => void): void;
@@ -531,6 +565,19 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
       cloud.quaternion.copy(focusGoal.rotation);
     }
   }, [focusRequest, camera, controls, layout, focusGoal, reducedMotion]);
+
+  // deselected: the camera gets its freedom back (pan on, the cloud's own distance limits)
+  useEffect(() => {
+    if (selectedId !== null || !controls) return;
+    const points = [...useGraphStore.getState().targets.values()];
+    const rotate = layout === LayoutKind.CLOUD_3D;
+    const radius = points.length ? cloudBounds(points, _centroid) : 0;
+    controls.enablePan = true;
+    controls.minDistance = rotate ? orbitMinDistance(radius) : 0;
+    controls.maxDistance = Math.max(orbitMaxDistance(radius), controls.minDistance + 1);
+    // and the orbit turns around the space again, not around the node that was selected
+    releaseRef.current = points.length ? _centroid.clone() : null;
+  }, [selectedId, controls, layout]);
 
   /**
    * Ends a node drag and persists the position. Called from the card's pointerup AND from
@@ -672,6 +719,9 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     if (hoverAnimRef.current.length !== nodes.length) {
       hoverAnimRef.current = new Float32Array(nodes.length);
     }
+    if (recedeRef.current.length !== nodes.length) {
+      recedeRef.current = new Float32Array(nodes.length);
+    }
     if (cardScaleRef.current.length !== nodes.length) {
       cardPosRef.current = new Float32Array(nodes.length * 3);
       cardScaleRef.current = new Float32Array(nodes.length);
@@ -716,6 +766,27 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
       state.camera.position.addScaledVector(_camDir, -push);
       state.camera.updateMatrixWorld();
     }
+    // the selected node is locked at the centre: the orbit target glides onto it and stays there
+    const locked = selectedIndex >= 0 && selectedIndex < nodes.length && cloud && controls;
+    if (locked) {
+      cloud.updateMatrixWorld();
+      _lockAt.set(pos[selectedIndex * 3], pos[selectedIndex * 3 + 1], pos[selectedIndex * 3 + 2]);
+      cloud.localToWorld(_lockAt);
+      controls.target.lerp(_lockAt, reducedMotion ? 1 : 1 - Math.exp(-FOCUS_FOLLOW * delta));
+      controls.enablePan = false;
+      controls.minDistance = LOCK_MIN_DISTANCE;
+      controls.maxDistance = LOCK_MAX_DISTANCE;
+    }
+    // released (nothing selected any more): the orbit centre glides back to the cloud's centre
+    const release = releaseRef.current;
+    if (!locked && release && cloud && controls) {
+      cloud.updateMatrixWorld();
+      cloud.localToWorld(_releaseAt.copy(release));
+      controls.target.lerp(_releaseAt, reducedMotion ? 1 : 1 - Math.exp(-FOCUS_FOLLOW * delta));
+      if (controls.target.distanceToSquared(_releaseAt) < 1e-4) releaseRef.current = null;
+    } else if (locked) {
+      releaseRef.current = null;
+    }
     if (cloud) {
       _invCloudQuat.copy(cloud.quaternion).invert();
       _camLocal.copy(state.camera.position).sub(cloud.position).applyQuaternion(_invCloudQuat);
@@ -757,8 +828,32 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     const depth = depthRef.current;
     const nodeMatrix = nodeMatrixRef.current;
     const ready = depth.length === nodes.length && nodeMatrix.length === nodes.length * 16;
+    // the selected card's depth along the view: nothing may stand in front of it
+    const recede = recedeRef.current;
+    const sel = selectedIndex;
+    const selDepth =
+      sel >= 0 && sel < nodes.length
+        ? _ray.set(pos[sel * 3], pos[sel * 3 + 1], pos[sel * 3 + 2]).sub(_camLocal).dot(_fwdLocal)
+        : Infinity;
+    const kr = reducedMotion ? 1 : 1 - Math.exp(-RECEDE_FOLLOW * delta);
+    // the singularity never stands in front of the selected node either: its body shrinks away
+    const body = holeBodyRef.current;
+    if (body) {
+      const holeDepth = _holeAt.copy(homeCentre).sub(_camLocal).dot(_fwdLocal);
+      const inFront = sel >= 0 && holeDepth < selDepth + FRONT_GAP + 2.5;
+      const s = body.scale.x + ((inFront ? 0 : 1) - body.scale.x) * kr;
+      body.scale.setScalar(s < 1e-3 ? 1e-3 : s);
+    }
     for (let ni = 0; ni < nodes.length; ni++) {
       _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
+      if (ni < recede.length) {
+        _ray.copy(_position).sub(_camLocal);
+        const d = _ray.dot(_fwdLocal);
+        const need = ni !== sel && d > 0.05 && d < selDepth + FRONT_GAP ? selDepth + FRONT_GAP - d : 0;
+        recede[ni] += (need - recede[ni]) * kr;
+        // slide back along its own line of sight: same place on screen, deeper
+        if (recede[ni] > 1e-3 && d > 0.05) _position.copy(_camLocal).addScaledVector(_ray, (d + recede[ni]) / d);
+      }
       let s = scales[ni] ?? 1.15;
       const hoverTarget = ni === hoveredRef.current ? 1 : 0;
       const khv = hoverTarget > hoverAnim[ni] ? khIn : khOut;
@@ -897,7 +992,9 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
   return (
     <group ref={cloudRef}>
       <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
-      {home && nodes.length > 0 && <BlackHole centre={homeCentre} scale={homeScale} animate={!reducedMotion && motion} />}
+      {home && nodes.length > 0 && (
+        <BlackHole centre={homeCentre} scale={homeScale} animate={!reducedMotion && motion} bodyRef={holeBodyRef} />
+      )}
       {/* glass cards, not pickable except the face. Draw order (spec visual-language F1–F3):
           glass (near -> far, side walls write depth) -> back border -> faces (far -> near). */}
       <instancedMesh
@@ -1024,6 +1121,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
             camera.getWorldDirection(_normal);
             // drag plane and grab offset live in world space (the ray's); positions are local
             _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
+            _dragStart.copy(_position); // the selected card is held near here (FOCUS_DRAG_RADIUS)
             cloudRef.current?.localToWorld(_position);
             _plane.setFromNormalAndCoplanarPoint(_normal, _position);
             if (e.ray.intersectPlane(_plane, _hit)) {
@@ -1051,6 +1149,11 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
               const pos = positionsRef.current;
               _hit.add(_grabOffset);
               cloudRef.current?.worldToLocal(_hit);
+              // the selected card: limited freedom around where it was, so it stays in focus
+              if (nodes[ni].id === selectedId) {
+                _delta.copy(_hit).sub(_dragStart);
+                if (_delta.length() > FOCUS_DRAG_RADIUS) _hit.copy(_dragStart).addScaledVector(_delta.normalize(), FOCUS_DRAG_RADIUS);
+              }
               pos[ni * 3] = _hit.x;
               pos[ni * 3 + 1] = _hit.y;
               pos[ni * 3 + 2] = _hit.z;

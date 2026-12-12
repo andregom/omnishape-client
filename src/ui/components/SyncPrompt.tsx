@@ -21,7 +21,7 @@ export const SyncPrompt = memo(function SyncPrompt() {
 
   if (!due || mode !== 'workspace') return null;
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-24 z-20 flex justify-center px-4">
+    <div className="pointer-events-none absolute inset-x-0 bottom-24 z-40 flex justify-center px-4">
       <div
         role="alertdialog"
         aria-label={t('syncPrompt.title')}

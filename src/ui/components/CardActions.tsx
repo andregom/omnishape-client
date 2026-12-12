@@ -54,6 +54,7 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
   const nodes = useGraphStore((s) => s.nodes);
   const enterSpace = useGraphStore((s) => s.enterSpace);
   const linkPick = useGraphStore((s) => s.linkPick);
+  const selectNode = useGraphStore((s) => s.selectNode);
   const deleteNode = useGraphStore((s) => s.deleteNode);
   const setSpaceDisabled = useGraphStore((s) => s.setSpaceDisabled);
   const bringPanelForward = useGraphStore((s) => s.bringPanelForward);
@@ -117,7 +118,9 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
         document.getElementById('node-links')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       case 'link':
+        // back to the space to pick the other node: the hint at the top says so (✕ or Esc aborts)
         void linkPick(node.id);
+        selectNode(null);
         return;
       case 'details':
         bringPanelForward(true);
