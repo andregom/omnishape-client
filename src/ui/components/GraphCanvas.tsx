@@ -649,6 +649,32 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     };
   }, [controls]);
 
+  /**
+   * Hover never outlives what it was about. Following the Trail (or anything that changes the
+   * cards shown) rebuilds the card mesh, and a hovered card that disappears never sends its
+   * "pointer out": the cursor stayed a hand and a card of the new space looked hovered. The
+   * same when the pointer leaves the canvas for an overlay (the Trail menu, the options).
+   */
+  const clearHover = () => {
+    hoveredRef.current = -1;
+    tiltRef.current.x = 0;
+    tiltRef.current.y = 0;
+    cursorFlags.current.hover = false;
+    applyCursor();
+  };
+  const clearHoverRef = useRef(clearHover);
+  clearHoverRef.current = clearHover;
+  useEffect(() => {
+    clearHoverRef.current();
+  }, [nodes]);
+  const gl3 = useThree((s) => s.gl);
+  useEffect(() => {
+    const el = gl3.domElement;
+    const onLeave = () => clearHoverRef.current();
+    el.addEventListener('pointerleave', onLeave);
+    return () => el.removeEventListener('pointerleave', onLeave);
+  }, [gl3]);
+
   /** Per-node atlas cell (UV offset) and type tint, computed when nodes change, read every frame. */
   const nodeAtlas = useMemo(() => {
     const arr = new Float32Array(nodes.length * 2);
@@ -956,7 +982,8 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     for (let i = 0; i < nodes.length; i++) {
       const group = labelRefs.current[i];
       if (!group || i >= cardScale.length) continue;
-      const up = labelUpOffset(labelPlacement, (CHIP_W / 2) * cardScale[i]);
+      // the selected card's name goes BELOW it: the options own the upper semicircle
+      const up = labelUpOffset(i === selectedIndex ? 'below' : labelPlacement, (CHIP_W / 2) * cardScale[i]);
       group.position
         .set(cardPos[i * 3], cardPos[i * 3 + 1], cardPos[i * 3 + 2])
         .addScaledVector(_up, up);
@@ -976,7 +1003,8 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
       let trailAt: THREE.Vector3 | null = null;
       if (si >= 0 && si < cardScale.length) {
         // under the card, and under its name when names sit below
-        const below = (CHIP_W / 2) * cardScale[si] + 0.28 + (labelPlacement === 'below' ? 0.38 : 0);
+        // under the card AND under its name (the selected card's name always sits below it)
+        const below = (CHIP_W / 2) * cardScale[si] + 0.28 + 0.42;
         trailAt = _trailPos.set(cardPos[si * 3], cardPos[si * 3 + 1], cardPos[si * 3 + 2]).addScaledVector(_up, -below);
       }
       edgeLayer.update(anchors, trailAt, state.clock.elapsedTime);
@@ -1237,7 +1265,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
               outlineWidth={0.015}
               outlineColor="#0b1020"
               outlineOpacity={0.9}
-              anchorY={labelAnchorY(labelPlacement)}
+              anchorY={labelAnchorY(n.id === selectedId ? 'below' : labelPlacement)}
               renderOrder={10}
             >
               {n.title}
