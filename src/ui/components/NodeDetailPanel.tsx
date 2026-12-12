@@ -28,7 +28,8 @@ import {
   TaskItem,
   TaskItemKind,
 } from '../../domain/model/TaskItems';
-import { canChangeType, childCount, descendantsOf, isDefaultSpace, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
+import { canChangeType, childCount, descendantsOf, effectivePresets, isDefaultSpace, isSpace, presetsOf, SpacePreset } from '../../domain/model/Space';
+import { autoIconOf, ICON_TYPE, iconChoices, NODE_ICON_PATHS, TYPE_COLORS } from '../nodeIcons';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
 
 /** Same palette as the 3D icons (GraphCanvas TYPE_COLORS). */
@@ -376,6 +377,91 @@ function DeveloperDetails({ node }: { node: GraphNode }) {
  * resets local state without effects. Field values are kept per key across type and kind
  * switches: going TASK → EVENT → TASK does not lose what was typed.
  */
+/**
+ * Icon of the node (customisable, but seamless): "Auto" first, showing what the scope would pick
+ * (preset, subtype); then the suggestions of the space that holds it; then every other icon of
+ * the type. Only the type's own icons, so the card colour never changes.
+ */
+function IconPicker({
+  type,
+  value,
+  auto,
+  scopeId,
+  onChange,
+}: {
+  type: NodeType;
+  value: string | null;
+  auto: string | undefined;
+  scopeId: string | null;
+  onChange(icon: string | null): void;
+}) {
+  const { t } = useTranslation();
+  const nodes = useGraphStore((s) => s.nodes);
+  const choices = useMemo(() => {
+    const suggested = effectivePresets(nodes, scopeId)
+      .filter((p) => p.type === type)
+      .map((p) => (typeof p.defaults?.icon === 'string' ? p.defaults.icon : p.id));
+    return iconChoices(type, suggested);
+  }, [nodes, scopeId, type]);
+  const colour = TYPE_COLORS[type] ?? '#c7d2e5';
+  const chip = (selected: boolean) =>
+    `flex h-8 min-w-8 items-center justify-center rounded-lg border transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-sky-500 ${
+      selected ? 'border-sky-500/80 bg-sky-500/15' : 'border-slate-800 hover:border-slate-600'
+    }`;
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-[11px] uppercase tracking-wide text-slate-500">{t('detail.icon')}</legend>
+      <div className="flex flex-wrap gap-1">
+        <label className={`${chip(value === null)} cursor-pointer gap-1 px-1.5`}>
+          <input
+            type="radio"
+            name="node-icon"
+            checked={value === null}
+            onChange={() => onChange(null)}
+            aria-label={t('detail.iconAuto')}
+            className="sr-only"
+          />
+          <span className="text-[10px] text-slate-400">{t('detail.iconAuto')}</span>
+          {auto && <NodeIconSvg path={NODE_ICON_PATHS[auto]} colour={colour} dim />}
+        </label>
+        {choices.map((key) => (
+          <label key={key} className={`${chip(value === key)} cursor-pointer`} title={key}>
+            <input
+              type="radio"
+              name="node-icon"
+              value={key}
+              checked={value === key}
+              onChange={() => onChange(key)}
+              aria-label={t('detail.iconNamed', { icon: key })}
+              className="sr-only"
+            />
+            <NodeIconSvg path={NODE_ICON_PATHS[key]} colour={colour} />
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function NodeIconSvg({ path, colour, dim }: { path: string | undefined; colour: string; dim?: boolean }) {
+  if (!path) return null;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-4 w-4"
+      fill="none"
+      stroke={colour}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      opacity={dim ? 0.6 : 1}
+      aria-hidden
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
 function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft | null }) {
   const { t } = useTranslation();
   const createNode = useGraphStore((s) => s.createNode);
@@ -387,6 +473,11 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
     node ? kindOf(node.type, node.metadata) : draft ? (draft.kind ?? defaultKind(draft.type)) : null,
   );
   const [title, setTitle] = useState(node?.title ?? draft?.title ?? '');
+  /** Icon chosen by the user; null = automatic (from the preset / subtype / scope). */
+  const [icon, setIcon] = useState<string | null>(() => {
+    const own = node?.metadata.icon;
+    return node && typeof own === 'string' && ICON_TYPE[own] === node.type ? own : null;
+  });
   const [content, setContent] = useState(node?.contentMarkdown ?? '');
   // a new node from a preset starts "now" too (event start), highlighted like a type pick
   const [initial] = useState(() => {
@@ -404,6 +495,7 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
     return () => clearTimeout(timer);
   }, [flash]);
   const nodes = useGraphStore((s) => s.nodes);
+  const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
   // a space with content keeps its type (ADR-005 L4): its children would be orphaned
   const typeLocked = node ? !canChangeType(nodes, node) : false;
   // kinds offered for the chosen type, plus an unknown kind written by a newer client (kept as is)
@@ -452,13 +544,17 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
       return;
     }
     setErrors({});
+    const metadata: Record<string, unknown> = { ...result.value.metadata };
+    if (icon) metadata.icon = icon;
+    else if (node) delete metadata.icon; // "Auto" on an existing node: the scope decides again
+    const changes = { ...result.value, metadata };
     setSaving(true);
     try {
       if (node) {
-        await updateNode(node.id, result.value);
+        await updateNode(node.id, changes);
         setSaved(true);
       } else {
-        await createNode(result.value);
+        await createNode(changes);
       }
     } finally {
       setSaving(false);
@@ -490,6 +586,7 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
                 onChange={() => {
                   setType(nt);
                   setKind(defaultKind(nt));
+                  setIcon(null); // icons belong to a type: back to automatic
                   setErrors({});
                   touch();
                   // creating: an event starts now unless the user changes it
@@ -543,6 +640,20 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
               ))}
             </div>
           </fieldset>
+        )}
+
+        {type && (
+          <IconPicker
+            type={type}
+            value={icon}
+            // "Auto" = what the scope gives: the preset's icon when creating from one, else the subtype's
+            auto={autoIconOf(type, { kind: kind ?? undefined, icon: node ? undefined : draft?.metadata?.icon })}
+            scopeId={node ? node.parentId : currentSpaceId}
+            onChange={(next) => {
+              setIcon(next);
+              touch();
+            }}
+          />
         )}
 
         <Field id="node-title" label={t('detail.titleLabel')} error={errorText('title')}>
@@ -861,7 +972,7 @@ function DeleteNode({ node }: { node: GraphNode }) {
     );
   }
   return (
-    <div className="mt-4 border-t border-slate-800 pt-3">
+    <div id="node-delete" className="mt-4 border-t border-slate-800 pt-3">
       {!open ? (
         <button type="button" onClick={() => setOpen(true)} className="text-xs text-red-300/80 hover:text-red-200">
           {t('lifecycle.deleteSpace')}
@@ -928,7 +1039,7 @@ function NodeLinks({ node }: { node: GraphNode }) {
     [nodes, node.id],
   );
   return (
-    <section aria-label={t('links.title')} className="mt-4 border-t border-slate-800 pt-3">
+    <section id="node-links" aria-label={t('links.title')} className="mt-4 scroll-mt-3 border-t border-slate-800 pt-3">
       <h3 className="mb-1.5 text-[11px] uppercase tracking-wide text-slate-500">{t('links.title')}</h3>
       {mine.length > 0 && (
         <ul className="mb-2 flex flex-col gap-1">
@@ -1035,6 +1146,8 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
   const nodes = useGraphStore((s) => s.nodes);
   const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
   const closePanel = useGraphStore((s) => s.closePanel);
+  const forward = useGraphStore((s) => s.panelForward);
+  const bringPanelForward = useGraphStore((s) => s.bringPanelForward);
 
   const node = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId]);
   const spaceName = useMemo(
@@ -1050,8 +1163,16 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
       : t('detail.newTitle');
 
   return (
+    // a fixed section of the screen, floating over the scene: recessed in depth when a node is just
+    // selected, coming to the front for Details/Edit or as soon as it is touched (spec §4)
     <aside
-      className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-slate-800 bg-slate-900/60 px-4 py-3 lg:w-96"
+      id="node-details"
+      key={node?.id ?? 'new' /* a new node slides in again */}
+      data-forward={forward}
+      onPointerDownCapture={() => bringPanelForward(true)}
+      onFocusCapture={() => bringPanelForward(true)}
+      style={{ ['--tint' as string]: TYPE_COLORS[node?.type ?? ''] ?? '#38bdf8' }}
+      className="detail-panel absolute bottom-3 right-3 top-14 z-10 flex w-80 flex-col overflow-y-auto px-4 py-3 lg:w-96"
       aria-label={node ? t('detail.title') : t('detail.newTitle')}
     >
       <div className="mb-3 flex items-start justify-between gap-2">

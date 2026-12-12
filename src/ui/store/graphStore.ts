@@ -153,6 +153,12 @@ interface GraphState {
   /** An edge picked by clicking its line (scene edge key): lights its group up like a laser. */
   selectedEdgeKey: string | null;
   selectEdge(key: string | null): void;
+  /**
+   * The details panel floats over the scene: recessed in depth when a node is just selected,
+   * brought to the front by Details/Edit/Relations or by touching it (spec visual-language §4).
+   */
+  panelForward: boolean;
+  bringPanelForward(on: boolean): void;
   /** Follows a trail stop: enters the node's space when it is elsewhere, then selects it. */
   followTrail(id: string): void;
   setHomeBackdrop(kind: BackdropKind): void;
@@ -428,6 +434,10 @@ export const useGraphStore = create<GraphState>((set, get) => {
     cancelLink() {
       set({ linkSourceId: null });
     },
+    panelForward: false,
+    bringPanelForward(on) {
+      if (get().panelForward !== on) set({ panelForward: on });
+    },
     selectedEdgeKey: null,
     selectEdge(key) {
       // an edge and a node are never selected together: picking a line closes the node panel
@@ -459,6 +469,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
       set((s) => ({
         selectedId: id,
         selectedEdgeKey: null,
+        // a new selection arrives recessed; reselecting the same node keeps the panel where it is
+        panelForward: id !== null && id === s.selectedId ? s.panelForward : false,
         creating: false,
         createDraft: null,
         focusId: id ?? s.focusId,
@@ -488,6 +500,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
       set({
         selectedId: null,
         creating: true,
+        panelForward: true, // a form to fill comes straight to the front
         createDraft: preset
           ? {
               type: preset.type,
@@ -500,7 +513,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
       });
     },
     closePanel() {
-      set({ selectedId: null, creating: false, createDraft: null });
+      set({ selectedId: null, creating: false, createDraft: null, panelForward: false });
     },
 
     async releaseDraggedNode(id, pos) {

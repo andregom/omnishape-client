@@ -102,9 +102,11 @@ test('clicking a card brings it to the centre of the view; the cloud moves, not 
   const title = await page.locator('#node-title').inputValue();
   await page.waitForTimeout(2500); // the glide to the focus position
 
-  // the same card now sits at the centre of the (narrower, panel open) canvas
+  // the same card now sits at the centre of the area the floating panel leaves free (the view
+  // glides left by half the panel's layout width, PanelViewOffset.tsx)
   const box = (await canvas.boundingBox())!;
-  const cx = box.x + box.width / 2;
+  const panelWidth = await details.evaluate((el) => (el as HTMLElement).offsetWidth);
+  const cx = box.x + box.width / 2 - (panelWidth + 12) / 2;
   const cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
   await page.mouse.move(cx + 1, cy);

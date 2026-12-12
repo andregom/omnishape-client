@@ -84,3 +84,120 @@
   .wave-icon-out,
   .wave-label-out { animation: none; opacity: 0; }
 }
+
+/* Options around the selected card (CardActions.tsx): round milky glass, a hint of the node's
+   colour on the rim; they pop out of the card one after another along the upper semicircle. */
+.card-action-slot {
+  transform: translate(calc(var(--cx) * var(--r)), calc(var(--cy) * var(--r)));
+}
+.card-action {
+  pointer-events: auto;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px; /* centred on its slot */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #e2e8f0;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.16), rgba(15, 23, 42, 0.62) 62%);
+  border: 1px solid color-mix(in srgb, var(--tint) 45%, rgba(148, 163, 184, 0.35));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 4px 18px rgba(2, 6, 23, 0.55),
+    0 0 14px color-mix(in srgb, var(--tint) 22%, transparent);
+  backdrop-filter: blur(8px) saturate(1.2);
+  cursor: pointer;
+  /* backwards: the hidden start state holds during the stagger delay; afterwards hover can scale */
+  animation: card-action-pop 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards;
+  animation-delay: calc(var(--i) * 45ms);
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.card-action:hover,
+.card-action:focus-visible {
+  border-color: var(--tint);
+  transform: scale(1.08);
+  outline: none;
+}
+.card-action-danger:hover,
+.card-action-danger:focus-visible {
+  color: #fecaca;
+  border-color: #f87171;
+}
+.card-action-label {
+  position: absolute;
+  bottom: 47px; /* above the button: below it the card's own name sits */
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1;
+  color: #cbd5e1;
+  text-shadow: 0 1px 2px #0b1020, 0 0 6px #0b1020;
+  pointer-events: none;
+}
+@keyframes card-action-pop {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--cx) * -46px), calc(var(--cy) * -46px)) scale(0.45);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-action {
+    animation: none;
+  }
+}
+
+/* Details panel (spec visual-language §4): a sheet of milky glass in a fixed section of the
+   screen, floating over the scene. Selecting a node brings it in recessed (pushed back, turned
+   toward the scene, more translucent, still readable); Details/Edit/Relations or touching it
+   bring it to the front, flat and sharp, glowing faintly in the node's colour. */
+.detail-panel {
+  --rest: perspective(1400px) translateX(14px) translateZ(-170px) rotateY(-15deg);
+  --front: perspective(1400px) translateZ(0) rotateY(0deg);
+  transform: var(--rest);
+  transform-origin: 100% 50%;
+  opacity: 0.84;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(30, 41, 59, 0.74), rgba(15, 23, 42, 0.64));
+  border: 1px solid color-mix(in srgb, var(--tint) 38%, rgba(148, 163, 184, 0.22));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 18px 48px rgba(2, 6, 23, 0.55),
+    0 0 22px color-mix(in srgb, var(--tint) 12%, transparent);
+  backdrop-filter: blur(16px) saturate(1.3);
+  transition:
+    transform 0.65s cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity 0.45s ease,
+    box-shadow 0.55s ease;
+  animation: detail-panel-in 0.7s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+  scrollbar-width: thin;
+}
+.detail-panel[data-forward='true'] {
+  transform: var(--front);
+  opacity: 1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 24px 60px rgba(2, 6, 23, 0.65),
+    0 0 38px color-mix(in srgb, var(--tint) 28%, transparent);
+}
+/* the sheet slides in from beyond the right edge, turned away; it settles in its current state */
+@keyframes detail-panel-in {
+  from {
+    transform: perspective(1400px) translateX(105%) rotateY(-38deg);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail-panel,
+  .detail-panel[data-forward='true'] {
+    transform: none;
+    transition: none;
+    animation: none;
+  }
+}

@@ -53,7 +53,10 @@
     "spaceItems_other": "{{count}} itens dentro",
     "createIn": "Será criado em {{space}}",
     "newFromPreset": "Novo: {{label}}",
-    "plus15": "Somar 15 minutos a {{field}}"
+    "plus15": "Somar 15 minutos a {{field}}",
+    "icon": "Ícone",
+    "iconAuto": "Auto",
+    "iconNamed": "Ícone {{icon}}"
   },
   "nodeType": {
     "TASK": "Tarefa",
@@ -422,5 +425,15 @@
     "question": "Já faz um tempo: sincronizar agora?",
     "sync": "Sincronizar",
     "later": "Agora não"
+  },
+  "actions": {
+    "toolbar": "Opções de {{node}}",
+    "open": "Abrir",
+    "edit": "Editar",
+    "relations": "Relações",
+    "link": "Ligar",
+    "details": "Detalhes",
+    "remove": "Excluir",
+    "disable": "Desabilitar"
   }
 }

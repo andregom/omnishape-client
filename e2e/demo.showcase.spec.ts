@@ -65,7 +65,7 @@ test('spaces: the sidebar opens a space, its preset creates inside it, breadcrum
   const panel = page.getByRole('complementary', { name: 'New node' });
   await expect(panel).toContainText('New: Book');
   await expect(panel).toContainText('Will be created in Readings');
-  await expect(page.getByRole('radio', { name: 'Book' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Book', exact: true })).toBeChecked(); // not "Icon book"
   await page.getByLabel('Title').fill('Thinking, Fast and Slow');
   await page.getByLabel('Authors').fill('Daniel Kahneman');
   await page.getByLabel('Year').fill('2011');
@@ -225,6 +225,40 @@ test('links: a node is linked to another from its panel, and the link can be rem
   await expect(kind).toHaveValue('REFERENCE');
   await links.getByRole('button', { name: 'Remove link with Health' }).click();
   await expect(links.getByRole('listitem')).toHaveCount(0);
+});
+
+test('selecting a card opens its panel AND options around it; the icon is chosen per type', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
+  await expect(nodes).toHaveCount(15, { timeout: 20_000 });
+  await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Household', exact: true }).click();
+  await expect(nodes).toHaveText(['Cleaning'], { timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const box = (await page.locator('canvas').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+  // both at once: the details in the side panel and the options in the upper semicircle
+  const panel = page.getByRole('complementary', { name: 'Node details' });
+  await expect(panel.getByRole('heading', { name: 'Cleaning' })).toBeVisible();
+  const ring = page.getByRole('toolbar', { name: 'Options for Cleaning' });
+  for (const name of ['Open', 'Edit', 'Relations', 'Link', 'Details', 'Delete']) {
+    await expect(ring.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  await ring.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByLabel('Title')).toBeFocused();
+
+  // icon: "Auto" by default; only the type's own icons are offered (a space: no task icons)
+  await expect(panel.getByRole('radio', { name: 'Auto' })).toBeChecked();
+  await expect(panel.getByRole('radio', { name: 'Icon briefcase' })).toBeVisible();
+  await expect(panel.getByRole('radio', { name: 'Icon flag' })).toHaveCount(0);
+  await panel.getByRole('radio', { name: 'Icon briefcase' }).check({ force: true });
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('radio', { name: 'Icon briefcase' })).toBeChecked();
+
+  // "Open" steps into the space
+  await ring.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(nodes).toHaveText(['Shopping list'], { timeout: 20_000 });
 });
 
 test('task items: a required item blocks completion (conventional) or warns (simplified)', async ({ page }) => {

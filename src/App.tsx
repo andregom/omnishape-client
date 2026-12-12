@@ -57,8 +57,8 @@ export default function App() {
           <SyncPrompt />
           <NodeA11yList />
           <ModeNotice />
+          <NodeDetailPanel />
         </main>
-        <NodeDetailPanel />
       </div>
     </div>
   );

@@ -9,8 +9,10 @@ import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { BlackHole } from './BlackHole';
 import { SpaceLens } from './SpaceLens';
+import { PanelViewOffset } from './PanelViewOffset';
 import { EdgeLayer, EdgeLayerHandle } from './EdgeLayer';
-import { ICON_TYPE, iconKeyOf, NODE_ICON_PATHS } from '../nodeIcons';
+import { CardActions, CardActionsHandle } from './CardActions';
+import { ICON_TYPE, iconKeyOf, NODE_ICON_PATHS, TYPE_COLORS } from '../nodeIcons';
 import { resolveBackdrop } from '../../domain/model/Backdrop';
 import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMaxDistance, orbitMinDistance } from '../focusTransform';
 import { edgeAnchorOffset, labelAnchorY, labelUpOffset } from '../labelPlacement';
@@ -41,6 +43,7 @@ const _tint = new THREE.Color();
 const _invCloudQuat = new THREE.Quaternion();
 const _focusNode = new THREE.Vector3();
 const _trailPos = new THREE.Vector3();
+const _actionsAt = new THREE.Vector3();
 const _centroid = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
 
@@ -56,15 +59,7 @@ function priorityScale(node: GraphNode): number {
   return 0.8 + priorityOf(node) * 0.14;
 }
 
-const TYPE_COLORS: Record<string, string> = {
-  TASK: '#4f8ef7',
-  COMPLETED: '#3fbf6f',
-  EVENT: '#f7b24f',
-  KNOWLEDGE: '#b06ff7',
-  NOTE: '#f7e15d',
-  DOCUMENT: '#6fd7f7',
-  SPACE: '#5eead4',
-};
+
 
 function strokePath(ctx: CanvasRenderingContext2D, type: string) {
   ctx.lineCap = 'round';
@@ -377,6 +372,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
   const linkSourceId = useGraphStore((s) => s.linkSourceId);
   const linkPick = useGraphStore((s) => s.linkPick);
   const edgeLayerRef = useRef<EdgeLayerHandle>(null);
+  const cardActionsRef = useRef<CardActionsHandle>(null);
   const targets = useGraphStore((s) => s.targets);
   const selectedId = useGraphStore((s) => s.selectedId);
   const labelPlacement = useGraphStore((s) => s.labelPlacement);
@@ -888,6 +884,12 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
       }
       edgeLayer.update(anchors, trailAt, state.clock.elapsedTime);
     }
+    // options around the selected card follow it (and its size on screen)
+    const si = selectedIndex;
+    if (si >= 0 && si < cardScale.length) {
+      _actionsAt.set(cardPos[si * 3], cardPos[si * 3 + 1], cardPos[si * 3 + 2]);
+      cardActionsRef.current?.update(_actionsAt, (CHIP_W / 2) * cardScale[si]);
+    }
   });
 
   return (
@@ -1097,6 +1099,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
           />
         </instancedMesh>
       )}
+      <CardActions ref={cardActionsRef} node={selectedIndex >= 0 ? nodes[selectedIndex] : null} />
       <EdgeLayer
         ref={edgeLayerRef}
         nodes={nodes}
@@ -1230,6 +1233,8 @@ export function GraphCanvas() {
       <GraphScene nodes={nodes} scene={scene} />
       {/* the space bends around the cursor / touch point (ROADMAP U.13) */}
       <SpaceLens enabled={!prefersReducedMotion()} />
+      {/* the floating details panel leaves the left part free: the view glides there */}
+      <PanelViewOffset />
     </Canvas>
   );
 }

@@ -53,7 +53,10 @@
     "spaceItems_other": "{{count}} items inside",
     "createIn": "Will be created in {{space}}",
     "newFromPreset": "New: {{label}}",
-    "plus15": "Add 15 minutes to {{field}}"
+    "plus15": "Add 15 minutes to {{field}}",
+    "icon": "Icon",
+    "iconAuto": "Auto",
+    "iconNamed": "Icon {{icon}}"
   },
   "nodeType": {
     "TASK": "Task",
@@ -422,5 +425,15 @@
     "question": "It has been a while: sync now?",
     "sync": "Sync",
     "later": "Not now"
+  },
+  "actions": {
+    "toolbar": "Options for {{node}}",
+    "open": "Open",
+    "edit": "Edit",
+    "relations": "Relations",
+    "link": "Link",
+    "details": "Details",
+    "remove": "Delete",
+    "disable": "Disable"
   }
 }
