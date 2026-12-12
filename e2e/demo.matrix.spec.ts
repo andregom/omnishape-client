@@ -343,7 +343,9 @@ for (const input of INPUTS) {
       const spaces = page.getByRole('navigation', { name: 'Spaces' });
       await pressEl(page, input, spaces.getByRole('button', { name: 'Exercises', exact: true }));
       const box = page.getByRole('region', { name: 'Shortcuts · Exercises' });
-      await expect(box.getByRole('button', { name: '+ Cardio' })).toBeVisible();
+      // right after loading, the scene's start-up (shader compiles) holds the page for seconds in
+      // this software-GL browser, mouse and touch alike: the same 20 s as every other navigation
+      await expect(box.getByRole('button', { name: '+ Cardio' })).toBeVisible({ timeout: 20_000 });
       await pressEl(page, input, box.getByRole('button', { name: 'Remove Cardio' }));
       await expect(box.getByRole('button', { name: '+ Cardio' })).toHaveCount(0);
       await expect(page.getByRole('status').filter({ hasText: 'Shortcut “Cardio” removed' })).toBeVisible();
