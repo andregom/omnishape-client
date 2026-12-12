@@ -150,6 +150,7 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
   const allNodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
   const followTrail = useGraphStore((s) => s.followTrail);
+  const panelForward = useGraphStore((s) => s.panelForward);
   const selectedEdgeKey = useGraphStore((s) => s.selectedEdgeKey);
   const selectEdge = useGraphStore((s) => s.selectEdge);
   const raycaster = useThree((s) => s.raycaster);
@@ -384,7 +385,8 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
         ))}
       </group>
       {/* the Trail: under the selected card, walks to a related node (entering its space if needed) */}
-      {stops.length > 0 && nodes.some((n) => n.id === selectedId) && (
+      {/* hidden while the details sheet is at the front (it is the focus then) */}
+      {stops.length > 0 && !panelForward && nodes.some((n) => n.id === selectedId) && (
         <group ref={trailRef}>
           <Html center zIndexRange={[10, 0]}>
             <select

@@ -6,6 +6,8 @@
   --sidebar-w: 14rem;
   --sidebar-w-collapsed: 3.5rem;
   --panel-w: 20rem;
+  /* the sheet at the front (Details): wide enough to read and edit comfortably */
+  --panel-w-front: min(34rem, calc(100% - 2 * var(--panel-margin)));
   /* 1.8rem on large screens, shrinking proportionally on smaller ones */
   --panel-margin: clamp(0.6rem, 2.25vw, 1.8rem);
 }
@@ -181,15 +183,17 @@
    bring it to the front, flat and sharp, glowing faintly in the node's colour. */
 .detail-panel {
   /* every state uses the SAME list of transform functions: with matching lists the browser
-     interpolates each function (so rotateY really turns 720°); with different lists it would
-     interpolate the final matrices, and 720° = 0° would show no spin at all */
+     interpolates each function (so rotateY really turns 360°); with different lists it would
+     interpolate the final matrices, and 360° = 0° would show no spin at all */
   --rest: perspective(1400px) translateX(0) translateZ(-140px) rotateY(0deg);
   --front: perspective(1400px) translateX(0) translateZ(0) rotateY(0deg);
   width: var(--panel-w);
+  top: 3.5rem; /* below the scene controls while at the side */
   right: var(--panel-margin);
   bottom: var(--panel-margin);
   transform: var(--rest);
-  transform-origin: 100% 50%;
+  /* turns about its own vertical centre line (the longitudinal axis of the sheet) */
+  transform-origin: 50% 50%;
   opacity: 0.84;
   border-radius: 18px;
   background: linear-gradient(160deg, rgba(30, 41, 59, 0.74), rgba(15, 23, 42, 0.64));
@@ -202,15 +206,23 @@
   transition:
     transform 0.65s cubic-bezier(0.2, 0.9, 0.25, 1),
     right 1.1s cubic-bezier(0.16, 1, 0.3, 1),
+    width 1.1s cubic-bezier(0.16, 1, 0.3, 1),
+    top 1.1s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.6s ease,
     opacity 0.45s ease,
     box-shadow 0.55s ease;
   animation: detail-panel-in 0.7s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
   scrollbar-width: thin;
 }
 .detail-panel[data-forward='true'] {
-  /* Details: the sheet turns twice on its way to the middle of the screen, slowing to a stop
-     flat in the foreground (2 turns = 720°; a single turn would be 360°, to be judged) */
-  right: calc(50% - var(--panel-w) / 2);
+  /* Details: the sheet turns once about its vertical centre line on its way to the middle of the
+     screen, slowing to a stop face-on in the foreground (a single 360° turn, user 2026-12-12) */
+  /* the focus of the screen: opaque (no see-through), the full height, wide, scrolling inside */
+  top: var(--panel-margin);
+  width: var(--panel-w-front);
+  right: calc(50% - var(--panel-w-front) / 2);
+  background: #0f172a;
+  backdrop-filter: none;
   transform: var(--front);
   animation: detail-panel-spin 1.1s cubic-bezier(0.16, 1, 0.3, 1) both;
   opacity: 1;
@@ -224,7 +236,7 @@
     transform: perspective(1400px) translateX(0) translateZ(-140px) rotateY(0deg); /* = --rest */
   }
   to {
-    transform: perspective(1400px) translateX(0) translateZ(0) rotateY(720deg);
+    transform: perspective(1400px) translateX(0) translateZ(0) rotateY(360deg);
   }
 }
 /* the sheet slides in from beyond the right edge, turned away; it settles in its current state */

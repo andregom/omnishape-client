@@ -280,6 +280,9 @@ test('selecting a card opens its panel AND options around it; the icon is chosen
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('radio', { name: 'Icon briefcase' })).toBeChecked();
 
+  // while the sheet is at the front it is the focus: the options around the card step aside
+  await expect(ring).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Send panel back' }).click();
   // "Open" steps into the space
   await ring.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(nodes).toHaveText(['Shopping list'], { timeout: 20_000 });

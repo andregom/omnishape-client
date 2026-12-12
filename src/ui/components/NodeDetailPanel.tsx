@@ -1172,7 +1172,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
       onPointerDownCapture={() => bringPanelForward(true)}
       onFocusCapture={() => bringPanelForward(true)}
       style={{ ['--tint' as string]: TYPE_COLORS[node?.type ?? ''] ?? '#38bdf8' }}
-      className="detail-panel absolute top-14 z-10 flex flex-col overflow-y-auto px-4 py-3"
+      className="detail-panel absolute z-30 flex flex-col overflow-y-auto px-4 py-3"
       aria-label={node ? t('detail.title') : t('detail.newTitle')}
     >
       <div className="mb-3 flex items-start justify-between gap-2">

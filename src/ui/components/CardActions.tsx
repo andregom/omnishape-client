@@ -57,6 +57,8 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
   const deleteNode = useGraphStore((s) => s.deleteNode);
   const setSpaceDisabled = useGraphStore((s) => s.setSpaceDisabled);
   const bringPanelForward = useGraphStore((s) => s.bringPanelForward);
+  // the details sheet at the front is the focus: the options step aside until it goes back
+  const panelForward = useGraphStore((s) => s.panelForward);
 
   const kinds = useMemo<CardActionKind[]>(() => {
     if (!node) return [];
@@ -93,7 +95,7 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
     [camera, size.width],
   );
 
-  if (!node) return null;
+  if (!node || panelForward) return null;
   const tint = TYPE_COLORS[node.type] ?? '#94a3b8';
 
   function run(kind: CardActionKind) {
