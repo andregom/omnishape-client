@@ -3,17 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { NodeType } from '../../domain/model/NodeType';
 import { isSpace, presetEntries, presetsOf, SpacePreset, spacePath, spaceTree, SpaceTreeItem } from '../../domain/model/Space';
 import { useGraphStore } from '../store/graphStore';
+import { SPACE_CATALOG_ICONS } from '../nodeIcons';
 
-/** Icons of the default root spaces (by `metadata.catalogKey`); other spaces get SPACE_ICON. */
-const CATALOG_ICONS: Readonly<Record<string, string>> = {
-  personalDevelopment: 'M12 6l-8 4 8 4 8-4-8-4zm-6 6.6V15c0 1.7 2.7 3 6 3s6-1.3 6-3v-2.4',
-  professionalDashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
-  readings: 'M4 5c2.5-1 5.5-1 8 1 2.5-2 5.5-2 8-1v13c-2.5-1-5.5-1-8 1-2.5-2-5.5-2-8-1V5z',
-  health: 'M12 21C7 16.5 3 13 3 9a5 5 0 019-3 5 5 0 019 3c0 4-4 7.5-9 12z',
-  exercises: 'M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10',
-  homeAndChores: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
-  dayToDayLife: 'M12 3v2M12 19v2M3 12h2M19 12h2M12 8a4 4 0 100 8 4 4 0 000-8z',
-};
+/** Icons of the default root spaces: shared with the 3D cards (ui/nodeIcons.ts). */
+const CATALOG_ICONS = SPACE_CATALOG_ICONS;
 const SPACE_ICON = 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5';
 const ROOT_ICON = 'M4 12a8 8 0 1016 0 8 8 0 00-16 0zM12 4v16M4 12h16';
 

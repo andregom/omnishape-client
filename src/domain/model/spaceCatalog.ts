@@ -30,7 +30,8 @@ export interface RootSpaceTemplate {
  * Bump when the default presets change: spaces still carrying untouched defaults from an
  * older version get the new ones (SeedRootSpaces.upgrade); spaces the user edited keep theirs.
  */
-export const CATALOG_VERSION = 2;
+/** 3: presets carry their icon (`defaults.icon` = preset id), shown on the cards they create. */
+export const CATALOG_VERSION = 3;
 
 export const ROOT_SPACES: readonly RootSpaceTemplate[] = [
   {

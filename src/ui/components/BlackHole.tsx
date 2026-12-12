@@ -101,7 +101,7 @@ const glowFragment = /* glsl */ `
   }
 `;
 
-export function BlackHole({ centre, animate }: { centre: THREE.Vector3; animate: boolean }) {
+export function BlackHole({ centre, scale = 1, animate }: { centre: THREE.Vector3; scale?: number; animate: boolean }) {
   const disk = useRef<THREE.Mesh>(null!);
   const stars = useMemo(() => {
     // deterministic pseudo-random shell of stars (same sky on every visit)
@@ -124,7 +124,7 @@ export function BlackHole({ centre, animate }: { centre: THREE.Vector3; animate:
   });
 
   return (
-    <group position={centre}>
+    <group position={centre} scale={scale}>
       {/* event horizon: opaque, writes depth — cards behind it are hidden. Disk, jets and glow are
           drawn AFTER the cards (renderOrder 4) with depth test (law F1): in front of a card they
           show over it, behind it they are hidden by its face (cards write depth). */}

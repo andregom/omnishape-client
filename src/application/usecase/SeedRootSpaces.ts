@@ -24,7 +24,8 @@ export function rootSpaceId(workspaceId: string, key: string): string {
 
 /** A catalog preset turned into stored data, in the caller's language. */
 export function buildPreset(template: PresetTemplate, labels: SpaceLabels): SpacePreset {
-  const defaults: Record<string, unknown> = { ...template.defaults };
+  // the node created from a preset shows the preset's icon (the UI ignores keys it has no icon for)
+  const defaults: Record<string, unknown> = { ...template.defaults, icon: template.id };
   if (template.items?.length) {
     defaults.checklist = template.items.map((item, n) => ({
       id: `item-${n}`,

@@ -8,6 +8,7 @@ import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { BlackHole } from './BlackHole';
+import { ICON_TYPE, iconKeyOf, NODE_ICON_PATHS } from '../nodeIcons';
 import { resolveBackdrop } from '../../domain/model/Backdrop';
 import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMaxDistance, orbitMinDistance } from '../focusTransform';
 import { edgeAnchorOffset, labelAnchorY, labelUpOffset } from '../labelPlacement';
@@ -271,6 +272,28 @@ function typeColor(type: string, out: THREE.Color): THREE.Color {
 /** Draws one type's icon chip into a 128×128 cell of `ctx` (origin at the cell's top-left). */
 function drawIcon(ctx: CanvasRenderingContext2D, type: string): void {
   const color = TYPE_COLORS[type] ?? '#9aa8bf';
+  drawChip(ctx, color);
+  ctx.strokeStyle = color;
+  strokePath(ctx, type);
+}
+
+/** A preset/space icon (SVG path, 24×24) on the same chip, in its type's colour. */
+function drawPathIcon(ctx: CanvasRenderingContext2D, key: string): void {
+  const color = TYPE_COLORS[ICON_TYPE[key]] ?? '#9aa8bf';
+  drawChip(ctx, color);
+  ctx.save();
+  ctx.translate(64, 64);
+  ctx.scale(2.4, 2.4);
+  ctx.translate(-12, -12);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 8 / 2.4; // same stroke weight as the type icons
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke(new Path2D(NODE_ICON_PATHS[key]));
+  ctx.restore();
+}
+
+function drawChip(ctx: CanvasRenderingContext2D, color: string): void {
   // chip backdrop so icons read over the dark scene
   ctx.fillStyle = 'rgba(15, 23, 42, 0.68)'; // tinted glass: the back border shows through
   ctx.beginPath();
@@ -283,22 +306,23 @@ function drawIcon(ctx: CanvasRenderingContext2D, type: string): void {
   ctx.roundRect(4, 4, 120, 120, 28);
   ctx.stroke();
   ctx.globalAlpha = 1;
-
-  ctx.strokeStyle = color;
-  strokePath(ctx, type);
 }
 
 /**
- * All type icons in ONE texture (4×2 cells of 128 px), so every card face is a single
+ * All icons (type icons, then preset/space icons) in ONE texture (8 columns of 128 px cells), so every card face is a single
  * InstancedMesh that can be sorted back-to-front each frame (spec visual-language, law F3:
  * translucency between cards must not depend on their type). Each instance picks its cell
  * through the `aAtlas` attribute (UV offset).
  */
 const ATLAS_TYPES = Object.keys(TYPE_COLORS);
-const ATLAS_COLS = 4;
-const ATLAS_ROWS = 2;
-function atlasCell(type: string): number {
-  const i = ATLAS_TYPES.indexOf(type);
+/** Preset/space icons follow the type icons (ui/nodeIcons.ts). */
+const ATLAS_ICONS = Object.keys(NODE_ICON_PATHS);
+const ATLAS_COLS = 8;
+const ATLAS_ROWS = Math.ceil((ATLAS_TYPES.length + ATLAS_ICONS.length) / ATLAS_COLS);
+function atlasCell(node: GraphNode): number {
+  const icon = iconKeyOf(node);
+  if (icon) return ATLAS_TYPES.length + ATLAS_ICONS.indexOf(icon);
+  const i = ATLAS_TYPES.indexOf(node.type);
   return i >= 0 ? i : ATLAS_TYPES.indexOf('NOTE');
 }
 const iconAtlas = (() => {
@@ -313,13 +337,20 @@ const iconAtlas = (() => {
     drawIcon(ctx, type);
     ctx.restore();
   });
+  ATLAS_ICONS.forEach((key, j) => {
+    const i = ATLAS_TYPES.length + j;
+    ctx.save();
+    ctx.translate((i % ATLAS_COLS) * 128, Math.floor(i / ATLAS_COLS) * 128);
+    drawPathIcon(ctx, key);
+    ctx.restore();
+  });
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 4;
   return tex;
 })();
 /** UV offset of a cell (texture flipY: v grows upward, rows are counted from the top). */
-function atlasOffset(type: string, out: Float32Array, at: number): void {
-  const cell = atlasCell(type);
+function atlasOffset(node: GraphNode, out: Float32Array, at: number): void {
+  const cell = atlasCell(node);
   out[at] = (cell % ATLAS_COLS) / ATLAS_COLS;
   out[at + 1] = 1 - (Math.floor(cell / ATLAS_COLS) + 1) / ATLAS_ROWS;
 }
@@ -435,11 +466,11 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const currentSpace = useGraphStore((s) => s.nodes.find((n) => n.id === s.currentSpaceId));
   const home =
     layout === LayoutKind.CLOUD_3D && resolveBackdrop(currentSpace, homeBackdrop) === 'singularity';
-  const homeCentre = useMemo(() => {
-    const c = new THREE.Vector3();
-    cloudBounds([...targets.values()], c);
-    return c;
-  }, [targets]);
+  // the layout's centre (the 3D cloud is a sphere around the origin), not the nodes' centroid:
+  // in a space with a single node the centroid IS that node, and the singularity swallowed it
+  const homeCentre = useMemo(() => new THREE.Vector3(0, 0, 0), []);
+  // a small space gets a small singularity (the camera frames few nodes from close by)
+  const homeScale = Math.min(1, Math.max(0.35, Math.cbrt(Math.max(nodes.length, 1)) / 2.4));
   /** Seconds left of the slow "emerge from the singularity" glide (home only). */
   const emergeRef = useRef(0);
 
@@ -570,7 +601,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   /** Per-node atlas cell (UV offset) and type tint, computed when nodes change, read every frame. */
   const nodeAtlas = useMemo(() => {
     const arr = new Float32Array(nodes.length * 2);
-    nodes.forEach((n, i) => atlasOffset(n.type, arr, i * 2));
+    nodes.forEach((n, i) => atlasOffset(n, arr, i * 2));
     return arr;
   }, [nodes]);
   const nodeTint = useMemo(() => {
@@ -858,7 +889,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   return (
     <group ref={cloudRef}>
       <pointLight ref={hoverLightRef} intensity={0} distance={10} decay={1.1} />
-      {home && nodes.length > 0 && <BlackHole centre={homeCentre} animate={!reducedMotion && motion} />}
+      {home && nodes.length > 0 && <BlackHole centre={homeCentre} scale={homeScale} animate={!reducedMotion && motion} />}
       {/* glass cards, not pickable except the face. Draw order (spec visual-language F1–F3):
           glass (near -> far, side walls write depth) -> back border -> faces (far -> near). */}
       <instancedMesh

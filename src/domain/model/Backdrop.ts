@@ -13,10 +13,10 @@ function isBackdrop(value: unknown): value is BackdropKind {
 
 /**
  * Which backdrop to show. A space may choose its own (`metadata.backdrop`, per-space
- * customization: no UI yet, but honoured already); the home screen uses the user's preference;
- * other spaces default to none.
+ * customization: no UI yet, but honoured already); otherwise every space — home included —
+ * follows the user's preference (user, 2026-12-12: "the same backdrop in the other spaces").
  */
-export function resolveBackdrop(space: GraphNode | undefined, homePreference: BackdropKind): BackdropKind {
-  if (space) return isBackdrop(space.metadata.backdrop) ? space.metadata.backdrop : 'none';
-  return homePreference;
+export function resolveBackdrop(space: GraphNode | undefined, preference: BackdropKind): BackdropKind {
+  if (space && isBackdrop(space.metadata.backdrop)) return space.metadata.backdrop;
+  return preference;
 }

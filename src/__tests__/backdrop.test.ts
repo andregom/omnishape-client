@@ -11,9 +11,10 @@ describe('resolveBackdrop (optional, per-space ready)', () => {
     expect(resolveBackdrop(undefined, 'singularity')).toBe('singularity');
     expect(resolveBackdrop(undefined, 'none')).toBe('none');
   });
-  it('a space uses its own choice; none by default or when unknown', () => {
+  it('a space uses its own choice, otherwise inherits the preference (also for unknown kinds)', () => {
     expect(resolveBackdrop(space({ backdrop: 'singularity' }), 'none')).toBe('singularity');
-    expect(resolveBackdrop(space({}), 'singularity')).toBe('none');
-    expect(resolveBackdrop(space({ backdrop: 'nebula' }), 'singularity')).toBe('none');
+    expect(resolveBackdrop(space({ backdrop: 'none' }), 'singularity')).toBe('none');
+    expect(resolveBackdrop(space({}), 'singularity')).toBe('singularity');
+    expect(resolveBackdrop(space({ backdrop: 'nebula' }), 'singularity')).toBe('singularity');
   });
 });
