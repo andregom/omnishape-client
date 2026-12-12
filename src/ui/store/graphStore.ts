@@ -131,6 +131,9 @@ interface GraphState {
   /** Scene motion (slow camera orbit, spinning disk): the "Move" button, independent of the backdrop. */
   motion: boolean;
   setMotion(on: boolean): void;
+  /** Links between nodes visible or hidden (synced preference). */
+  showEdges: boolean;
+  setShowEdges(on: boolean): void;
   /** Where edges meet a node: just above or just below its name. */
   edgeAnchor: EdgeAnchor;
   /** Required items gate completion ("strict" = convencional) or only warn ("simple"). */
@@ -212,6 +215,19 @@ export const useGraphStore = create<GraphState>((set, get) => {
       });
     }
     await seedRootSpaces.execute(workspaceId, ownerId, spaceLabels);
+    // sample links so the demo shows edges (between loose samples and a few root spaces)
+    const sample = (await graphRepository.listNodes(workspaceId)).filter((n) => n.parentId === null);
+    const byTitle = (t: string) => sample.filter((n) => n.title === t);
+    const [task1, task2] = byTitle(`${NodeType.TASK} demo`);
+    const pairs: [string | undefined, string | undefined, RelationType][] = [
+      [task1?.id, task2?.id, RelationType.BLOCKS],
+      [byTitle(`${NodeType.NOTE} demo`)[0]?.id, byTitle(`${NodeType.KNOWLEDGE} demo`)[0]?.id, RelationType.REFERENCE],
+      [byTitle(`${NodeType.EVENT} demo`)[0]?.id, rootSpaceId(workspaceId, 'health'), RelationType.REFERENCE],
+      [byTitle(`${NodeType.DOCUMENT} demo`)[0]?.id, rootSpaceId(workspaceId, 'professionalDashboard'), RelationType.REFERENCE],
+    ];
+    for (const [sourceId, targetId, relationType] of pairs) {
+      if (sourceId && targetId) await manageNode.link({ workspaceId, ownerId, sourceId, targetId, relationType });
+    }
     const readings = rootSpaceId(workspaceId, 'readings');
     const home = rootSpaceId(workspaceId, 'homeAndChores');
     await manageNode.create({
@@ -264,10 +280,11 @@ export const useGraphStore = create<GraphState>((set, get) => {
     return preferenceSaves;
   }
   async function writePreferences(): Promise<void> {
-    const { mode, workspaceId, ownerId, nodes, homeBackdrop, motion, labelPlacement, edgeAnchor, completionMode } = get();
+    const { mode, workspaceId, ownerId, nodes, homeBackdrop, motion, showEdges, labelPlacement, edgeAnchor, completionMode } =
+      get();
     if (mode !== 'workspace') return;
     const id = preferencesNodeId(workspaceId, ownerId);
-    const metadata = { system: PREFERENCES_SYSTEM, homeBackdrop, motion, labelPlacement, edgeAnchor, completionMode };
+    const metadata = { system: PREFERENCES_SYSTEM, homeBackdrop, motion, showEdges, labelPlacement, edgeAnchor, completionMode };
     const existing = nodes.find((n) => n.id === id);
     const saved = existing
       ? await manageNode.update(existing, { type: existing.type, title: existing.title, contentMarkdown: '', metadata })
@@ -318,6 +335,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     undo: null,
     homeBackdrop: storedBackdrop(),
     motion: typeof localStorage === 'undefined' || localStorage.getItem('omnishape.motion') !== 'off',
+    showEdges: typeof localStorage === 'undefined' || localStorage.getItem('omnishape.showEdges') !== 'off',
     edgeAnchor: 'above',
     completionMode:
       typeof localStorage !== 'undefined' && localStorage.getItem('omnishape.completionMode') === 'simple'
@@ -353,6 +371,11 @@ export const useGraphStore = create<GraphState>((set, get) => {
       if (!edge) return;
       await manageNode.unlink(edge);
       set({ edges: await graphRepository.listEdges(workspaceId) });
+    },
+    setShowEdges(on) {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.showEdges', on ? 'on' : 'off');
+      set({ showEdges: on });
+      void savePreferences();
     },
     setMotion(on) {
       if (typeof localStorage !== 'undefined') localStorage.setItem('omnishape.motion', on ? 'on' : 'off');

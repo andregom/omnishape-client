@@ -10,6 +10,7 @@ import { useGraphStore } from '../store/graphStore';
  * animation, same result.
  */
 const ITEMS: readonly { key: string; icon: string }[] = [
+  { key: 'edges', icon: 'M6 6a2 2 0 100 .01M18 18a2 2 0 100 .01M18 6a2 2 0 100 .01M7.5 7.5l9 9M7.5 6h9' },
   { key: 'names', icon: 'M4 7h16M4 12h10M4 17h7' },
   { key: 'glass', icon: 'M6 4h12l-2 16H8L6 4z' },
   { key: 'animations', icon: 'M3 12c3-6 6 6 9 0s6 6 9 0' },
@@ -57,6 +58,8 @@ export const SettingsMenu = memo(function SettingsMenu() {
   const backdrop = useGraphStore((s) => s.homeBackdrop);
   const setBackdrop = useGraphStore((s) => s.setHomeBackdrop);
   const motion = useGraphStore((s) => s.motion);
+  const showEdges = useGraphStore((s) => s.showEdges);
+  const setShowEdges = useGraphStore((s) => s.setShowEdges);
   const setMotion = useGraphStore((s) => s.setMotion);
   return (
     <div className="absolute right-3 top-3 z-20 flex flex-col items-end gap-2">
@@ -103,10 +106,12 @@ export const SettingsMenu = memo(function SettingsMenu() {
             <li key={item.key} role="none">
               <button
                 type="button"
-                role="menuitem"
-                aria-disabled="true"
-                title={t('settings.soon')}
-                className="flex items-center gap-2 text-xs text-slate-200"
+                role={item.key === 'edges' ? 'menuitemcheckbox' : 'menuitem'}
+                // "Edges" works (show/hide links); the others are still to come
+                {...(item.key === 'edges'
+                  ? { 'aria-checked': showEdges, onClick: () => setShowEdges(!showEdges), title: `${t('settings.edges')}: ${showEdges ? t('settings.on') : t('settings.off')}` }
+                  : { 'aria-disabled': true, title: t('settings.soon') })}
+                className={`flex items-center gap-2 text-xs ${item.key === 'edges' && !showEdges ? 'text-slate-500' : 'text-slate-200'}`}
               >
                 <span
                   className={`${open ? 'wave-label' : 'wave-label-out'} rounded-full bg-slate-900/75 px-2.5 py-1 shadow backdrop-blur`}

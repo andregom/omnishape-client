@@ -167,11 +167,13 @@ describe('graphStore', () => {
   it('links: two nodes are linked once (no self-link, no duplicate) and unlinked again', async () => {
     const store = await freshStore('demo');
     await store.getState().loadWorkspace();
-    const [a, b] = store.getState().visibleNodes;
+    // two nodes the demo does not link already (the last root spaces)
+    const [a, b] = store.getState().visibleNodes.slice(-2);
     await store.getState().linkNodes(a.id, b.id, RelationType.REFERENCE);
     await store.getState().linkNodes(a.id, b.id, RelationType.REFERENCE);
     await store.getState().linkNodes(a.id, a.id, RelationType.REFERENCE);
-    const live = () => store.getState().edges.filter((e) => !e.deleted);
+    // the demo seeds its own sample links: look only at this pair
+    const live = () => store.getState().edges.filter((e) => !e.deleted && e.sourceId === a.id && e.targetId === b.id);
     expect(live()).toHaveLength(1);
     expect(live()[0]).toMatchObject({ sourceId: a.id, targetId: b.id, relationType: 'REFERENCE' });
     await store.getState().unlinkEdge(live()[0].id);
@@ -193,6 +195,15 @@ describe('graphStore', () => {
     store.setState({ motion: true, homeBackdrop: 'singularity' });
     await store.getState().loadWorkspace();
     expect(store.getState()).toMatchObject({ motion: false, homeBackdrop: 'none' });
+  });
+
+  it('edges: the demo seeds sample links, and they can be hidden (synced preference)', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    expect(store.getState().edges.filter((e) => !e.deleted).length).toBeGreaterThanOrEqual(3);
+    expect(store.getState().showEdges).toBe(true);
+    store.getState().setShowEdges(false);
+    expect(store.getState().showEdges).toBe(false);
   });
 });
 

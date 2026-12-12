@@ -361,7 +361,8 @@
     "move": "Movimento",
     "on": "ligado",
     "off": "desligado",
-    "animations": "Animações"
+    "animations": "Animações",
+    "edges": "Arestas"
   },
   "links": {
     "title": "Ligações",

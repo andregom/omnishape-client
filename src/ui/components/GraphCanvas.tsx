@@ -375,6 +375,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
   const selectedId = useGraphStore((s) => s.selectedId);
   const labelPlacement = useGraphStore((s) => s.labelPlacement);
   const edgeAnchor = useGraphStore((s) => s.edgeAnchor);
+  const showEdges = useGraphStore((s) => s.showEdges);
   /** Per-node edge end (local space): just above/below the name, filled with the labels. */
   const anchorRef = useRef<Float32Array>(new Float32Array(0));
   const selectNode = useGraphStore((s) => s.selectNode);
@@ -1090,7 +1091,7 @@ function GraphScene({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }
           />
         </instancedMesh>
       )}
-      <lineSegments ref={linesRef} frustumCulled={false}>
+      <lineSegments ref={linesRef} frustumCulled={false} visible={showEdges}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[edgePositions, 3]} />
         </bufferGeometry>

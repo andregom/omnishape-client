@@ -15,6 +15,8 @@ export interface UserPreferences {
   readonly labelPlacement: 'above' | 'front' | 'below';
   readonly edgeAnchor: 'above' | 'below';
   readonly completionMode: CompletionMode;
+  /** Show the links (edges) between nodes. */
+  readonly showEdges: boolean;
 }
 
 export const PREFERENCES_SYSTEM = 'preferences';
@@ -40,6 +42,7 @@ export function readPreferences(node: GraphNode | undefined): Partial<UserPrefer
   const backdrop = one(m.homeBackdrop, BACKDROPS);
   if (backdrop) out.homeBackdrop = backdrop;
   if (typeof m.motion === 'boolean') out.motion = m.motion;
+  if (typeof m.showEdges === 'boolean') out.showEdges = m.showEdges;
   const label = one(m.labelPlacement, ['above', 'front', 'below'] as const);
   if (label) out.labelPlacement = label;
   const anchor = one(m.edgeAnchor, ['above', 'below'] as const);
