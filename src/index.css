@@ -6,7 +6,8 @@
   --sidebar-w: 14rem;
   --sidebar-w-collapsed: 3.5rem;
   --panel-w: 20rem;
-  --panel-margin: 0.75rem;
+  /* 1.8rem on large screens, shrinking proportionally on smaller ones */
+  --panel-margin: clamp(0.6rem, 2.25vw, 1.8rem);
 }
 @media (min-width: 1024px) {
   :root {
@@ -179,10 +180,14 @@
    toward the scene, more translucent, still readable); Details/Edit/Relations or touching it
    bring it to the front, flat and sharp, glowing faintly in the node's colour. */
 .detail-panel {
-  --rest: perspective(1400px) translateX(14px) translateZ(-170px) rotateY(-15deg);
-  --front: perspective(1400px) translateZ(0) rotateY(0deg);
+  /* every state uses the SAME list of transform functions: with matching lists the browser
+     interpolates each function (so rotateY really turns 720°); with different lists it would
+     interpolate the final matrices, and 720° = 0° would show no spin at all */
+  --rest: perspective(1400px) translateX(0) translateZ(-140px) rotateY(0deg);
+  --front: perspective(1400px) translateX(0) translateZ(0) rotateY(0deg);
   width: var(--panel-w);
   right: var(--panel-margin);
+  bottom: var(--panel-margin);
   transform: var(--rest);
   transform-origin: 100% 50%;
   opacity: 0.84;
@@ -216,16 +221,16 @@
 }
 @keyframes detail-panel-spin {
   from {
-    transform: var(--rest);
+    transform: perspective(1400px) translateX(0) translateZ(-140px) rotateY(0deg); /* = --rest */
   }
   to {
-    transform: perspective(1400px) translateZ(0) rotateY(720deg);
+    transform: perspective(1400px) translateX(0) translateZ(0) rotateY(720deg);
   }
 }
 /* the sheet slides in from beyond the right edge, turned away; it settles in its current state */
 @keyframes detail-panel-in {
   from {
-    transform: perspective(1400px) translateX(105%) rotateY(-38deg);
+    transform: perspective(1400px) translateX(105%) translateZ(-140px) rotateY(-38deg);
     opacity: 0;
   }
 }
@@ -264,4 +269,20 @@
 .nav-tip-host:focus-visible .nav-tip {
   opacity: 1;
   transform: translate(0, -50%);
+}
+
+/* Shortcut rows: the remove button shows on hover or keyboard focus, and always on touch
+   screens (no hover there: spec visual-language 3.1). */
+.shortcut-remove {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.shortcut-row:hover .shortcut-remove,
+.shortcut-row:focus-within .shortcut-remove {
+  opacity: 1;
+}
+@media (hover: none) {
+  .shortcut-remove {
+    opacity: 1;
+  }
 }

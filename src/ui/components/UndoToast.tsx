@@ -27,9 +27,11 @@ export const UndoToast = memo(function UndoToast() {
         className="pointer-events-auto flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-900/95 px-4 py-2 text-xs text-slate-200 shadow-lg"
       >
         <span>
-          {undo.count > 1
-            ? t('lifecycle.deletedMany', { title: undo.title, count: undo.count })
-            : t('lifecycle.deleted', { title: undo.title })}
+          {undo.shortcut
+            ? t('shortcut.removed', { preset: undo.title })
+            : undo.count > 1
+              ? t('lifecycle.deletedMany', { title: undo.title, count: undo.count })
+              : t('lifecycle.deleted', { title: undo.title })}
         </span>
         <button
           type="button"

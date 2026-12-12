@@ -243,7 +243,8 @@
     "edit": "Edit",
     "done": "Done",
     "editHint": "Saved in the space that owns it",
-    "noneAtRoot": "Open a space to create shortcuts there."
+    "noneAtRoot": "Open a space to create shortcuts there.",
+    "removed": "Shortcut “{{preset}}” removed"
   },
   "presetTitle": {
     "medication": "Medication of the day",

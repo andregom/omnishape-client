@@ -162,6 +162,7 @@ function SpaceShortcuts({ spaceId }: { spaceId: string }) {
   const nodes = useGraphStore((s) => s.nodes);
   const openCreate = useGraphStore((s) => s.openCreate);
   const setSpacePresets = useGraphStore((s) => s.setSpacePresets);
+  const removeShortcut = useGraphStore((s) => s.removeShortcut);
   const [editing, setEditing] = useState(false);
   const entries = useMemo(() => presetEntries(nodes, spaceId), [nodes, spaceId]);
   const titleOf = (id: string) => nodes.find((n) => n.id === id)?.title ?? '';
@@ -214,7 +215,7 @@ function SpaceShortcuts({ spaceId }: { spaceId: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => edit(owner, (list) => list.filter((p) => p.id !== preset.id))}
+                  onClick={() => void removeShortcut(owner, preset.id)}
                   aria-label={t('shortcut.remove', { preset: preset.label })}
                   className={`${iconButton} hover:text-red-300`}
                 >
@@ -222,18 +223,30 @@ function SpaceShortcuts({ spaceId }: { spaceId: string }) {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                onClick={() => openCreate(preset)}
-                aria-label={`+ ${preset.label}`}
-                className="group flex min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
-              >
-                <span className="min-w-0 flex-1 truncate">{preset.label}</span>
-                {owner !== spaceId && <span className="shrink-0 truncate text-[10px] text-slate-500">{titleOf(owner)}</span>}
-                <span aria-hidden className="shrink-0 text-sm leading-none text-sky-400 group-hover:text-sky-300">
-                  +
-                </span>
-              </button>
+              <div className="shortcut-row flex min-w-0 flex-1 items-center">
+                <button
+                  type="button"
+                  onClick={() => openCreate(preset)}
+                  aria-label={`+ ${preset.label}`}
+                  className="group flex min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
+                >
+                  <span className="min-w-0 flex-1 truncate">{preset.label}</span>
+                  {owner !== spaceId && <span className="shrink-0 truncate text-[10px] text-slate-500">{titleOf(owner)}</span>}
+                  <span aria-hidden className="shrink-0 text-sm leading-none text-sky-400 group-hover:text-sky-300">
+                    +
+                  </span>
+                </button>
+                {/* remove right where it was created: on hover/focus, always on touch screens; undoable */}
+                <button
+                  type="button"
+                  onClick={() => void removeShortcut(owner, preset.id)}
+                  aria-label={t('shortcut.remove', { preset: preset.label })}
+                  title={t('shortcut.remove', { preset: preset.label })}
+                  className="shortcut-remove shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-slate-800 hover:text-red-300"
+                >
+                  ✕
+                </button>
+              </div>
             )}
           </li>
         ))}

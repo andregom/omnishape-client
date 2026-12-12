@@ -124,6 +124,15 @@ test('shortcuts: under the selected space, fill the form, and are editable in pl
   await page.getByRole('textbox', { name: 'Shortcut name' }).fill('Swim');
   await page.getByRole('textbox', { name: 'Shortcut name' }).press('Enter');
   await expect(here.getByRole('button', { name: '+ Swim' })).toBeVisible();
+
+  // what was created here is removed here: ✕ on the row (no "Edit" needed), with Undo
+  await here.getByRole('button', { name: 'Remove Swim' }).click();
+  await expect(here.getByRole('button', { name: '+ Swim' })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Shortcut “Swim” removed' })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(here.getByRole('button', { name: '+ Swim' })).toBeVisible();
+  await here.getByRole('button', { name: 'Remove Swim' }).click();
+  await expect(here.getByRole('button', { name: '+ Swim' })).toHaveCount(0);
 });
 
 test('lifecycle: an event starts now; delete with undo; a space with content needs a choice', async ({ page }) => {
@@ -247,6 +256,21 @@ test('selecting a card opens its panel AND options around it; the icon is chosen
   }
   await ring.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByLabel('Title')).toBeFocused();
+
+  // Details: the sheet comes to the front with a double turn (a real rotation, not a slide)
+  await panel.getByRole('button', { name: 'Send panel back' }).click();
+  await expect(panel).toHaveAttribute('data-forward', 'false');
+  await ring.getByRole('button', { name: 'Details', exact: true }).click();
+  await expect(panel).toHaveAttribute('data-forward', 'true');
+  const spin = await panel.evaluate((el) =>
+    el.getAnimations().map((a) => (a as CSSAnimation).animationName),
+  );
+  expect(spin).toContain('detail-panel-spin');
+  // let the sheet settle in the middle of the screen before using it
+  // (a finished animation that holds its end state is still listed: wait for "finished", not for none)
+  await expect
+    .poll(() => panel.evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished')), { timeout: 5_000 })
+    .toBe(true);
 
   // icon: "Auto" by default; only the type's own icons are offered (a space: no task icons)
   await expect(panel.getByRole('radio', { name: 'Auto' })).toBeChecked();

@@ -243,7 +243,8 @@
     "edit": "Editar",
     "done": "Concluir",
     "editHint": "Salvo no espaço dono do atalho",
-    "noneAtRoot": "Abra um espaço para criar atalhos nele."
+    "noneAtRoot": "Abra um espaço para criar atalhos nele.",
+    "removed": "Atalho “{{preset}}” removido"
   },
   "presetTitle": {
     "medication": "Medicação do dia",

@@ -32,7 +32,7 @@ export function PanelViewOffset() {
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
     const panel = open && !forward ? document.getElementById('node-details') : null;
     // panel width plus its margin from the right edge, halved: the free area's centre
-    const target = panel ? (panel.offsetWidth + 12) / 2 : 0;
+    const target = panel ? (panel.offsetWidth + (parseFloat(getComputedStyle(panel).right) || 0)) / 2 : 0;
     const next = current.current + (target - current.current) * (1 - Math.exp(-delta * GLIDE));
     const settled = Math.abs(next - target) < 0.25 ? target : next;
     if (settled === current.current && (settled !== 0 || !camera.view?.enabled)) return;

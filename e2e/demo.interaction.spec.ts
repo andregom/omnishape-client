@@ -105,8 +105,10 @@ test('clicking a card brings it to the centre of the view; the cloud moves, not 
   // the same card now sits at the centre of the area the floating panel leaves free (the view
   // glides left by half the panel's layout width, PanelViewOffset.tsx)
   const box = (await canvas.boundingBox())!;
-  const panelWidth = await details.evaluate((el) => (el as HTMLElement).offsetWidth);
-  const cx = box.x + box.width / 2 - (panelWidth + 12) / 2;
+  const panelSpace = await details.evaluate(
+    (el) => (el as HTMLElement).offsetWidth + (parseFloat(getComputedStyle(el).right) || 0),
+  );
+  const cx = box.x + box.width / 2 - panelSpace / 2;
   const cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
   await page.mouse.move(cx + 1, cy);

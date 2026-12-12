@@ -3,7 +3,7 @@ import { GraphEdge } from '../../domain/model/GraphEdge';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { NodeChanges } from '../../domain/model/NodeFields';
 import { NodeType } from '../../domain/model/NodeType';
-import { childrenOf, descendantsOf, isDefaultSpace, isSpace, SpacePreset, spacePath } from '../../domain/model/Space';
+import { childrenOf, descendantsOf, isDefaultSpace, isSpace, presetsOf, SpacePreset, spacePath } from '../../domain/model/Space';
 import { Vec3 } from '../../domain/model/Vec3';
 import { RemoteError } from '../../domain/model/RemoteError';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
@@ -92,6 +92,8 @@ export interface UndoEntry {
   readonly spaceId: string | null;
   /** Changes on every delete: lets the toast restart its timer. */
   readonly id: number;
+  /** A removed shortcut: the owner space's shortcut list as it was (undo puts it back). */
+  readonly shortcut?: { readonly spaceId: string; readonly presets: readonly SpacePreset[] };
 }
 
 interface GraphState {
@@ -189,6 +191,8 @@ interface GraphState {
    * so a newer default catalog never overwrites them (SeedRootSpaces.upgrade).
    */
   setSpacePresets(spaceId: string, presets: readonly SpacePreset[]): Promise<void>;
+  /** Removes one shortcut from the space that owns it, undoable from the same toast as deletes. */
+  removeShortcut(spaceId: string, presetId: string): Promise<void>;
   /** Last delete, undoable while its toast is shown. */
   undo: UndoEntry | null;
   /** Soft-deletes a node (tombstone, synced). A non-empty space requires 'moveContentUp' or 'cascade'. */
@@ -658,6 +662,10 @@ export const useGraphStore = create<GraphState>((set, get) => {
       const entry = get().undo;
       if (!entry) return;
       set({ undo: null });
+      if (entry.shortcut) {
+        await get().setSpacePresets(entry.shortcut.spaceId, entry.shortcut.presets);
+        return;
+      }
       const { workspaceId } = get();
       // newer HLCs than the delete: the restore wins on every device (LWW)
       for (const n of entry.removed) {
@@ -693,6 +701,28 @@ export const useGraphStore = create<GraphState>((set, get) => {
       set({ undo: null });
     },
 
+    async removeShortcut(spaceId, presetId) {
+      const space = get().nodes.find((n) => n.id === spaceId && isSpace(n));
+      if (!space) return;
+      const before = presetsOf(space);
+      const preset = before.find((p) => p.id === presetId);
+      if (!preset) return;
+      await get().setSpacePresets(
+        spaceId,
+        before.filter((p) => p.id !== presetId),
+      );
+      set((st) => ({
+        undo: {
+          title: preset.label,
+          count: 1,
+          removed: [],
+          moved: [],
+          spaceId: st.currentSpaceId,
+          id: (st.undo?.id ?? 0) + 1,
+          shortcut: { spaceId, presets: before },
+        },
+      }));
+    },
     async setSpacePresets(spaceId, presets) {
       const space = get().nodes.find((n) => n.id === spaceId && isSpace(n));
       if (!space) return;
