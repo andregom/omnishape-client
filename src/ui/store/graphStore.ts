@@ -150,6 +150,9 @@ interface GraphState {
   /** Shift+click on a card: first click picks the source, the second links (generic Relation). */
   linkPick(id: string): Promise<void>;
   cancelLink(): void;
+  /** An edge picked by clicking its line (scene edge key): lights its group up like a laser. */
+  selectedEdgeKey: string | null;
+  selectEdge(key: string | null): void;
   /** Follows a trail stop: enters the node's space when it is elsewhere, then selects it. */
   followTrail(id: string): void;
   setHomeBackdrop(kind: BackdropKind): void;
@@ -425,6 +428,11 @@ export const useGraphStore = create<GraphState>((set, get) => {
     cancelLink() {
       set({ linkSourceId: null });
     },
+    selectedEdgeKey: null,
+    selectEdge(key) {
+      // an edge and a node are never selected together: picking a line closes the node panel
+      set({ selectedEdgeKey: key, ...(key ? { selectedId: null, creating: false, createDraft: null } : {}) });
+    },
     followTrail(id) {
       const { nodes, visibleNodes } = get();
       const node = nodes.find((n) => n.id === id && !n.deleted);
@@ -450,6 +458,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     selectNode(id) {
       set((s) => ({
         selectedId: id,
+        selectedEdgeKey: null,
         creating: false,
         createDraft: null,
         focusId: id ?? s.focusId,
@@ -468,6 +477,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
       set((s) => ({
         ...next,
         selectedId: null,
+        selectedEdgeKey: null,
         creating: false,
         createDraft: null,
         focusId: cameFrom?.id ?? null,

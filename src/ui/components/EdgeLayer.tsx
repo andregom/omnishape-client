@@ -1,3 +1,4 @@
+import { ThreeEvent, useThree } from '@react-three/fiber';
 import { Billboard, Html, Text } from '@react-three/drei';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -25,8 +26,13 @@ export const EDGE_COLOR: Readonly<Record<EdgeStyle, string>> = {
   shared: '#c084fc', // Shared content: violet, dashed
 };
 
-/** Lines share a material per band: width and dash are per material in LineMaterial. */
-type Band = 'strong' | 'faint' | 'dashed';
+/**
+ * Lines share a material per band (width, dash and blending are per material in LineMaterial).
+ * At rest every edge is a thin, elegant line; selecting a node or clicking a line lights its
+ * group up like a laser: a wide additive glow in the relation's colour, pulsing softly, and a
+ * bright near-white core on top, while the other edges fade.
+ */
+type Band = 'strong' | 'faint' | 'dashed' | 'laserGlow' | 'laserCore';
 const BAND_OF: Readonly<Record<EdgeStyle, Band>> = {
   reference: 'strong',
   blocks: 'strong',
@@ -34,14 +40,32 @@ const BAND_OF: Readonly<Record<EdgeStyle, Band>> = {
   affinity: 'faint',
   shared: 'dashed',
 };
-const BANDS: readonly Band[] = ['strong', 'faint', 'dashed'];
-/** Line width in CSS pixels. */
-const BAND_WIDTH: Readonly<Record<Band, number>> = { strong: 4.5, faint: 3, dashed: 4 };
+const BASE_BANDS: readonly Band[] = ['strong', 'faint', 'dashed'];
+const LASER_BANDS: readonly Band[] = ['laserGlow', 'laserCore'];
+/** Width in CSS pixels, opacity, dash, additive blending. */
+const BAND_SPEC: Readonly<Record<Band, { width: number; opacity: number; dashed?: boolean; additive?: boolean }>> = {
+  strong: { width: 1.6, opacity: 0.85 },
+  faint: { width: 1.1, opacity: 0.6 },
+  dashed: { width: 1.5, opacity: 0.85, dashed: true },
+  laserGlow: { width: 10, opacity: 0.3, additive: true },
+  laserCore: { width: 2.4, opacity: 1, additive: true },
+};
+/** Glow opacity pulse (laser hum): base ± amplitude, in radians per second. */
+const GLOW_BASE = 0.3;
+const GLOW_PULSE = 0.1;
+const GLOW_SPEED = 3.2;
+/** Laser core: the relation's colour pushed this far toward white. */
+const CORE_WHITE = 0.6;
+/** Extra pick margin around a line, in pixels: thin lines stay easy to click. */
+const PICK_MARGIN_PX = 10;
+/** Line bounds (local units): larger than any layout, so picking never skips a moved line. */
+const SCENE_BOUND = 1e4;
 const BACKGROUND = new THREE.Color('#0b1020');
-/** Edges not touching the selected node fade this far toward the background. */
-const DIM = 0.82;
-const ARROW_H = 0.36;
-const arrowGeometry = new THREE.ConeGeometry(0.13, ARROW_H, 12);
+const WHITE = new THREE.Color('#ffffff');
+/** Edges outside the selected group fade this far toward the background. */
+const DIM = 0.8;
+const ARROW_H = 0.26;
+const arrowGeometry = new THREE.ConeGeometry(0.09, ARROW_H, 12);
 
 const _dir = new THREE.Vector3();
 const _pos = new THREE.Vector3();
@@ -53,6 +77,7 @@ const _matrix = new THREE.Matrix4();
 type Item = readonly [number, number, SceneEdge];
 
 interface BandMesh {
+  readonly band: Band;
   readonly line: LineSegments2;
   readonly positions: Float32Array;
   readonly distances: Float32Array | null;
@@ -60,13 +85,14 @@ interface BandMesh {
 }
 
 function makeBand(band: Band, items: Item[]): BandMesh {
+  const spec = BAND_SPEC[band];
   const slots = Math.max(items.length, 1); // a geometry needs at least one segment
   const positions = new Float32Array(slots * 6);
   const geometry = new LineSegmentsGeometry();
   geometry.setPositions(positions); // keeps this very array: the frame loop writes into it
   geometry.setColors(new Float32Array(slots * 6));
   let distances: Float32Array | null = null;
-  if (band === 'dashed') {
+  if (spec.dashed) {
     // own distance buffer, refilled per frame (LineSegments2.computeLineDistances allocates)
     distances = new Float32Array(slots * 2);
     const buffer = new THREE.InstancedInterleavedBuffer(distances, 2, 1);
@@ -74,20 +100,29 @@ function makeBand(band: Band, items: Item[]): BandMesh {
     geometry.setAttribute('instanceDistanceEnd', new THREE.InterleavedBufferAttribute(buffer, 1, 1));
   }
   geometry.instanceCount = items.length;
+  // the ends move every frame: bounds computed once (from the zeroed buffer) would make every
+  // pick ray miss, so the bounds cover the whole scene (culling is off anyway)
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SCENE_BOUND);
+  geometry.boundingBox = new THREE.Box3(
+    new THREE.Vector3(-SCENE_BOUND, -SCENE_BOUND, -SCENE_BOUND),
+    new THREE.Vector3(SCENE_BOUND, SCENE_BOUND, SCENE_BOUND),
+  );
   const material = new LineMaterial({
     vertexColors: true,
-    linewidth: BAND_WIDTH[band],
+    linewidth: spec.width,
     transparent: true,
-    opacity: band === 'faint' ? 0.75 : 1,
-    dashed: band === 'dashed',
-    dashSize: 0.26,
-    gapSize: 0.14,
+    opacity: spec.opacity,
+    dashed: !!spec.dashed,
+    dashSize: 0.2,
+    gapSize: 0.12,
     depthWrite: false,
+    blending: spec.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
   });
   const line = new LineSegments2(geometry, material);
   line.frustumCulled = false;
-  line.raycast = () => {}; // never steals clicks from the cards
-  return { line, positions, distances, items };
+  // only the resting lines are picked (clicking one selects its group); the laser never is
+  if (spec.additive) line.raycast = () => {};
+  return { band, line, positions, distances, items };
 }
 
 export interface EdgeLayerHandle {
@@ -95,7 +130,7 @@ export interface EdgeLayerHandle {
    * Called every frame after the anchors: `anchors` holds each visible node's edge end (local
    * space, 3 floats per node); `trailAt` is where the Trail sits (under the selected card), or null.
    */
-  update(anchors: Float32Array, trailAt: THREE.Vector3 | null): void;
+  update(anchors: Float32Array, trailAt: THREE.Vector3 | null, time: number): void;
 }
 
 interface Props {
@@ -103,16 +138,24 @@ interface Props {
   readonly scene: readonly SceneEdge[];
   readonly selectedId: string | null;
   readonly visible: boolean;
+  /** Laser pulse on (the "Move" preference and no reduced motion). */
+  readonly animate: boolean;
 }
 
 export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
-  { nodes, scene, selectedId, visible },
+  { nodes, scene, selectedId, visible, animate },
   ref,
 ) {
   const { t } = useTranslation();
   const allNodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
   const followTrail = useGraphStore((s) => s.followTrail);
+  const selectedEdgeKey = useGraphStore((s) => s.selectedEdgeKey);
+  const selectEdge = useGraphStore((s) => s.selectEdge);
+  const raycaster = useThree((s) => s.raycaster);
+  useEffect(() => {
+    raycaster.params.Line2 = { threshold: PICK_MARGIN_PX };
+  }, [raycaster]);
   const arrowRef = useRef<THREE.InstancedMesh>(null);
   const labelRefs = useRef<(THREE.Group | null)[]>([]);
   const trailRef = useRef<THREE.Group>(null);
@@ -139,31 +182,57 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
     });
   }, [items]);
 
-  const bands = useMemo(
-    () => BANDS.map((band) => makeBand(band, items.filter(([, , e]) => BAND_OF[e.style] === band))),
+  /**
+   * The lit group: the clicked line alone, or every edge touching the selected node. While
+   * anything is selected, edges outside the group fade.
+   */
+  const hot = (e: SceneEdge) =>
+    selectedEdgeKey ? e.key === selectedEdgeKey : !!selectedId && (e.sourceId === selectedId || e.targetId === selectedId);
+  const anySelected = !!selectedEdgeKey || !!selectedId;
+  const hotKey = useMemo(
+    () => items.filter(([, , e]) => hot(e)).map(([, , e]) => e.key).join('|'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, selectedId, selectedEdgeKey],
+  );
+
+  const baseBands = useMemo(
+    () => BASE_BANDS.map((band) => makeBand(band, items.filter(([, , e]) => BAND_OF[e.style] === band))),
     [items],
   );
+  const laserBands = useMemo(() => {
+    const lit = new Set(hotKey ? hotKey.split('|') : []);
+    const litItems = items.filter(([, , e]) => lit.has(e.key));
+    return LASER_BANDS.map((band) => makeBand(band, litItems));
+  }, [items, hotKey]);
+  const bands = useMemo(() => [...baseBands, ...laserBands], [baseBands, laserBands]);
   useEffect(
     () => () => {
-      for (const b of bands) {
+      for (const b of baseBands) {
         b.line.geometry.dispose();
         b.line.material.dispose();
       }
     },
-    [bands],
+    [baseBands],
+  );
+  useEffect(
+    () => () => {
+      for (const b of laserBands) {
+        b.line.geometry.dispose();
+        b.line.material.dispose();
+      }
+    },
+    [laserBands],
   );
 
-  /** Focus highlight: what touches the selected node keeps its colour, the rest fades. */
-  const touches = (e: SceneEdge) => !selectedId || e.sourceId === selectedId || e.targetId === selectedId;
-
-  // colours: on change of edges or focus, never per frame
+  // colours: on change of edges or selection, never per frame
   useEffect(() => {
     const c = new THREE.Color();
     for (const b of bands) {
       const colours = new Float32Array(Math.max(b.items.length, 1) * 6);
       b.items.forEach(([, , e], k) => {
         c.set(EDGE_COLOR[e.style]);
-        if (!touches(e)) c.lerp(BACKGROUND, DIM);
+        if (b.band === 'laserCore') c.lerp(WHITE, CORE_WHITE);
+        else if (b.band !== 'laserGlow' && anySelected && !hot(e)) c.lerp(BACKGROUND, DIM);
         colours.set([c.r, c.g, c.b, c.r, c.g, c.b], k * 6);
       });
       b.line.geometry.setColors(colours);
@@ -172,18 +241,19 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
     if (mesh) {
       arrows.forEach(([, , e], k) => {
         c.set(EDGE_COLOR[e.style]);
-        if (!touches(e)) c.lerp(BACKGROUND, DIM);
+        if (hot(e)) c.lerp(WHITE, 0.35);
+        else if (anySelected) c.lerp(BACKGROUND, DIM);
         mesh.setColorAt(k, c);
       });
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bands, arrows, selectedId]);
+  }, [bands, arrows, selectedId, selectedEdgeKey]);
 
   useImperativeHandle(
     ref,
     () => ({
-      update(anchors, trailAt) {
+      update(anchors, trailAt, time) {
         if (anchors.length !== nodes.length * 3) return;
         for (const b of bands) {
           const p = b.positions;
@@ -238,9 +308,12 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
           mesh.instanceMatrix.needsUpdate = true;
         }
         if (trailRef.current && trailAt) trailRef.current.position.copy(trailAt);
+        // laser hum: the glow breathes softly (still when motion is off)
+        const glow = laserBands[0].line.material;
+        glow.opacity = animate ? GLOW_BASE + GLOW_PULSE * Math.sin(time * GLOW_SPEED) : GLOW_BASE;
       },
     }),
-    [bands, items, arrows, nodes.length],
+    [bands, laserBands, items, arrows, nodes.length, animate],
   );
 
   const stops = useMemo(
@@ -253,8 +326,22 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
   return (
     <>
       <group visible={visible}>
-        {bands.map((b, i) => (
-          <primitive key={`${BANDS[i]}-${b.items.length}`} object={b.line} />
+        {/* resting lines: clicking one lights its group (the edge and its two nodes) */}
+        {baseBands.map((b) => (
+          <primitive
+            key={`${b.band}-${b.items.length}`}
+            object={b.line}
+            onClick={(ev: ThreeEvent<MouseEvent>) => {
+              const item = ev.faceIndex != null ? b.items[ev.faceIndex] : undefined;
+              if (!item || !visible) return;
+              ev.stopPropagation();
+              selectEdge(item[2].key);
+            }}
+          />
+        ))}
+        {/* the laser, drawn over the resting lines of the lit group */}
+        {laserBands.map((b) => (
+          <primitive key={`${b.band}-${hotKey}`} object={b.line} />
         ))}
         {arrows.length > 0 && (
           <instancedMesh
@@ -280,10 +367,10 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
                 fontSize={0.16}
                 anchorY="bottom"
                 color={EDGE_COLOR[e.style]}
-                fillOpacity={touches(e) ? 0.85 : 0.15}
+                fillOpacity={hot(e) ? 0.95 : anySelected ? 0.12 : 0.5}
                 outlineWidth={0.008}
                 outlineColor="#0b1020"
-                outlineOpacity={touches(e) ? 0.8 : 0.1}
+                outlineOpacity={hot(e) ? 0.85 : anySelected ? 0.1 : 0.5}
                 renderOrder={9}
               >
                 {kindLabel(e.style, e.count)}

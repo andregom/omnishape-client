@@ -638,10 +638,14 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
   const priorities = useMemo(() => nodes.map((n) => priorityOf(n)), [nodes]);
 
   /** Focus highlight: names away from the selected node and its neighbours recede. */
+  const selectedEdgeKey = useGraphStore((s) => s.selectedEdgeKey);
   const focused = useMemo(() => {
+    // a clicked line: its two nodes are the lit group
+    const edge = selectedEdgeKey ? scene.find((e) => e.key === selectedEdgeKey) : undefined;
+    if (edge) return { id: null, neighbours: new Set([edge.sourceId, edge.targetId]) };
     if (!selectedId) return null;
     return { id: selectedId, neighbours: neighboursOf(selectedId, scene) };
-  }, [selectedId, scene]);
+  }, [selectedId, selectedEdgeKey, scene]);
 
   const selectedIndex = useMemo(() => nodes.findIndex((n) => n.id === selectedId), [nodes, selectedId]);
 
@@ -881,7 +885,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
         const below = (CHIP_W / 2) * cardScale[si] + 0.28 + (labelPlacement === 'below' ? 0.38 : 0);
         trailAt = _trailPos.set(cardPos[si * 3], cardPos[si * 3 + 1], cardPos[si * 3 + 2]).addScaledVector(_up, -below);
       }
-      edgeLayer.update(anchors, trailAt);
+      edgeLayer.update(anchors, trailAt, state.clock.elapsedTime);
     }
   });
 
@@ -1092,7 +1096,14 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
           />
         </instancedMesh>
       )}
-      <EdgeLayer ref={edgeLayerRef} nodes={nodes} scene={scene} selectedId={selectedId} visible={showEdges} />
+      <EdgeLayer
+        ref={edgeLayerRef}
+        nodes={nodes}
+        scene={scene}
+        selectedId={selectedId}
+        visible={showEdges}
+        animate={!reducedMotion && motion}
+      />
       {nodes.map((n, i) => (
         <group
           key={n.id}

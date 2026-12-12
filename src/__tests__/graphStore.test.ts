@@ -50,6 +50,15 @@ describe('graphStore', () => {
     await store.getState().setEdgeRelation(made.id, RelationType.BLOCKS);
     expect(store.getState().edges.find((e) => e.id === made.id)!.relationType).toBe(RelationType.BLOCKS);
 
+    // a clicked line and a node are never selected together (laser group = one or the other)
+    store.getState().selectNode(a.id);
+    store.getState().selectEdge('some-edge');
+    expect(store.getState().selectedId).toBeNull();
+    expect(store.getState().selectedEdgeKey).toBe('some-edge');
+    store.getState().selectNode(a.id);
+    expect(store.getState().selectedEdgeKey).toBeNull();
+    store.getState().selectNode(null);
+
     // the Trail walks back: from inside Health to the note at the root, then into the space again
     store.getState().enterSpace(null);
     store.getState().followTrail(inside.id);
