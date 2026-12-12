@@ -8,6 +8,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { DIRECTED, EdgeStyle, SceneEdge, trailOf } from '../../domain/model/EdgeView';
 import { GraphNode } from '../../domain/model/GraphNode';
+import { isolateFromScene } from '../overlayEvents';
 import { useGraphStore } from '../store/graphStore';
 
 /**
@@ -389,11 +390,16 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
       {stops.length > 0 && !panelForward && nodes.some((n) => n.id === selectedId) && (
         <group ref={trailRef}>
           <Html center zIndexRange={[10, 0]}>
+            {/* interface over the scene: taps on the menu never reach the scene (no deselect) */}
+            <div ref={isolateFromScene}>
             <select
               aria-label={t('links.trail')}
               value=""
               onChange={(ev) => {
-                if (ev.target.value) followTrail(ev.target.value);
+                const id = ev.target.value;
+                // let go of the menu: a focused native select can keep the next touches
+                ev.target.blur();
+                if (id) followTrail(id);
               }}
               className="max-w-[16rem] cursor-pointer rounded-md border border-slate-600/70 bg-slate-900/90 px-2 py-1 text-[11px] text-slate-200 shadow-lg backdrop-blur focus:border-sky-500 focus:outline-none"
             >
@@ -407,6 +413,7 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
                 </option>
               ))}
             </select>
+            </div>
           </Html>
         </group>
       )}

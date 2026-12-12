@@ -2,6 +2,12 @@
 
 /* Layout tokens: one place for the widths the layout depends on, so the responsive pass (small
    screens, ROADMAP U.15) changes values here, not across components. */
+/* Touch: no double-tap-to-zoom wait, so a tap acts at once (the canvas keeps touch-action:
+   none, set by the camera controls, for orbit/pinch). */
+html,
+body {
+  touch-action: manipulation;
+}
 :root {
   --sidebar-w: 14rem;
   --sidebar-w-collapsed: 3.5rem;

@@ -7,6 +7,7 @@ import { GraphNode } from '../../domain/model/GraphNode';
 import { childCount, isDefaultSpace, isSpace } from '../../domain/model/Space';
 import { cardActionArc, CardActionKind } from '../cardActions';
 import { TYPE_COLORS } from '../nodeIcons';
+import { isolateFromScene } from '../overlayEvents';
 import { useGraphStore } from '../store/graphStore';
 
 /**
@@ -143,7 +144,15 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
     <group ref={groupRef}>
       <Html center zIndexRange={[12, 0]} style={{ pointerEvents: 'none' }}>
         <div
-          ref={ringRef}
+          ref={(el) => {
+            // the options are interface over the scene: taps on them never reach it (no deselect)
+            ringRef.current = el;
+            const undo = isolateFromScene(el);
+            return () => {
+              undo?.();
+              ringRef.current = null;
+            };
+          }}
           key={node.id /* a new selection replays the pop-out */}
           role="toolbar"
           aria-label={t('actions.toolbar', { node: node.title })}

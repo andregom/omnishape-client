@@ -15,9 +15,11 @@ import { EdgeLayer, EdgeLayerHandle } from './EdgeLayer';
 import { CardActions, CardActionsHandle } from './CardActions';
 import { ICON_TYPE, iconKeyOf, NODE_ICON_PATHS, TYPE_COLORS } from '../nodeIcons';
 import { resolveBackdrop } from '../../domain/model/Backdrop';
-import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack, orbitMaxDistance, orbitMinDistance } from '../focusTransform';
+import { cloudBounds, computeFocusTransform, FocusTransform, nearGuardPushBack } from '../focusTransform';
 import { edgeAnchorOffset, labelAnchorY, labelUpOffset } from '../labelPlacement';
 import { useGraphStore } from '../store/graphStore';
+import { applyCameraPolicy, cameraPolicy } from '../scene/cameraPolicy';
+import { asPointerKind, cursorFor, DRAG_THRESHOLD_PX, GestureArbiter } from '../scene/gestureArbiter';
 
 // Module-scoped scratch objects reused every frame — Iris Xe 60 FPS invariant:
 // FORBIDDEN: new THREE.Vector3/Color/Matrix4/Quaternion inside useFrame.
@@ -55,23 +57,16 @@ const _ray = new THREE.Vector3();
 const FRONT_GAP = 1.2;
 /** How fast a card recedes / comes back (1/s, exponential). */
 const RECEDE_FOLLOW = 6;
-/**
- * The selected card has limited freedom: dragged, it moves at most this far (layout units) from
- * where the drag began, and at the same depth (the drag plane faces the camera), so it never
- * leaves the focus region nor goes behind other cards. Other cards stay free.
- */
-const FOCUS_DRAG_RADIUS = 1.2;
-/**
+/*
  * While a node is selected it is LOCKED at the centre of the view: the orbit turns around the
- * node itself (it never leaves the centre), panning is off, and the distance stays in a short
- * range. Deselecting gives the camera its freedom back.
+ * node itself (it never leaves the centre), within a small range of angles; panning off and the
+ * short distance range too. All of it comes from the camera policy (ui/scene/cameraPolicy.ts),
+ * the only place that sets the controls. A gesture that starts on the selected card moves the
+ * camera (it is never a card drag).
  */
-const LOCK_MIN_DISTANCE = 4;
-const LOCK_MAX_DISTANCE = 11;
 const _lockAt = new THREE.Vector3();
 const _holeAt = new THREE.Vector3();
 const _releaseAt = new THREE.Vector3();
-const _dragStart = new THREE.Vector3();
 
 const _centroid = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
@@ -187,15 +182,6 @@ const SELECTED_SCALE = 1.06;
 /** Hovered card comes toward the camera a little (world units). */
 const HOVER_LIFT = 0.35;
 const HOVER_LIGHT = 2.2;
-/**
- * Press-and-move distance (CSS px) that turns a press on a card into a drag. Below it the
- * gesture is a click: the card opens and nothing moves or is persisted. Touch is looser
- * because a finger jitters.
- */
-const DRAG_THRESHOLD_PX = { mouse: 4, pen: 4, touch: 8 } as const;
-/** No drag in progress (never mutated: a press always installs a fresh drag object). */
-const IDLE_DRAG = Object.freeze({ index: -1, active: false, pointerId: -1, startX: 0, startY: 0, moved: false });
-type DragState = { index: number; active: boolean; pointerId: number; startX: number; startY: number; moved: boolean };
 /** How far the hover highlight slides across the card with the pointer (world units). */
 const SHEEN_TRAVEL = 1.1;
 /**
@@ -445,10 +431,18 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     return tex;
   }, [gl]);
   useEffect(() => () => envMap.dispose(), [envMap]);
-  const dragRef = useRef<DragState>(IDLE_DRAG);
+  /**
+   * The single owner of gestures over the scene (ui/scene/gestureArbiter.ts): click vs card drag
+   * vs camera gesture, for mouse, pen and touch. The card handlers, the camera policy and the
+   * cursor all read it; none of them keeps its own copy of "what is going on".
+   */
+  const arbiter = useMemo(() => new GestureArbiter(), []);
+  /** The card held by the current press (index into `nodes`), or -1. */
+  const pressIndexRef = useRef(-1);
   /** Set when a real drag just ended: swallows the click that follows its pointerup. */
   const suppressClickRef = useRef(false);
-  const cursorFlags = useRef({ hover: false, nodeDrag: false, cameraDrag: false });
+  /** Pointer over a card / camera being dragged: the other inputs of the cursor. */
+  const cursorFlags = useRef({ hover: false, cameraDrag: false });
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as {
     enabled: boolean;
@@ -456,6 +450,10 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     minDistance: number;
     maxDistance: number;
     enablePan: boolean;
+    minAzimuthAngle: number;
+    maxAzimuthAngle: number;
+    minPolarAngle: number;
+    maxPolarAngle: number;
     update(): void;
     addEventListener(type: string, fn: () => void): void;
     removeEventListener(type: string, fn: () => void): void;
@@ -519,12 +517,8 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     focusGoal.rotation.identity();
     cloudRef.current?.position.set(0, 0, 0);
     cloudRef.current?.quaternion.identity();
-    if (controls) {
-      const radius = cloudBounds([...useGraphStore.getState().targets.values()], _centroid);
-      controls.minDistance = layout === LayoutKind.CLOUD_3D ? orbitMinDistance(radius) : 0;
-      controls.maxDistance = orbitMaxDistance(radius);
-    }
-  }, [layout, nodes.length, currentSpaceId, focusGoal, controls]);
+    // (distance limits: the camera policy, applied every frame)
+  }, [layout, nodes.length, currentSpaceId, focusGoal]);
 
   // every selection (any caller of selectNode) brings that node in front of the camera
   useEffect(() => {
@@ -536,7 +530,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     if (!target || !cloud || layoutTargets.size === 0) return;
     _focusNode.set(target.x, target.y, target.z);
     const points = [...layoutTargets.values()];
-    const radius = cloudBounds(points, _centroid);
+    cloudBounds(points, _centroid);
     const rotate = layout === LayoutKind.CLOUD_3D;
     camera.getWorldDirection(_camDir);
     computeFocusTransform(
@@ -554,10 +548,9 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     );
     // the new pivot lies on the view axis (behind the node in 3D), so the camera does not jump;
     // the camera is never locked to the node: orbit, pan and zoom stay free
+    // (limits: the camera policy; a selection then locks the orbit onto the node, frame loop)
     if (controls) {
       controls.target.copy(focusGoal.pivot);
-      controls.minDistance = rotate ? orbitMinDistance(radius) : 0;
-      controls.maxDistance = Math.max(orbitMaxDistance(radius), controls.minDistance + 1);
       controls.update();
     }
     if (reducedMotion) {
@@ -566,16 +559,31 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     }
   }, [focusRequest, camera, controls, layout, focusGoal, reducedMotion]);
 
-  // deselected: the camera gets its freedom back (pan on, the cloud's own distance limits)
+  /**
+   * The view angles from the selected node to the camera at the moment it was selected: while
+   * locked the orbit may move only a little around them (camera policy), so the node never goes
+   * behind others. The focus brings the node onto the view axis, so it is the camera's backward
+   * direction, in OrbitControls' convention (azimuth around +Y from +Z, polar from +Y).
+   */
+  const lockAnglesRef = useRef<{ azimuth: number; polar: number } | null>(null);
+  useEffect(() => {
+    if (selectedId === null) {
+      lockAnglesRef.current = null;
+      return;
+    }
+    camera.getWorldDirection(_camDir);
+    lockAnglesRef.current = {
+      azimuth: Math.atan2(-_camDir.x, -_camDir.z),
+      polar: Math.acos(Math.max(-1, Math.min(1, -_camDir.y))),
+    };
+  }, [selectedId, camera]);
+
+  // deselected: the orbit turns around the space again, not around the node that was selected
+  // (pan and distance limits come back through the camera policy on their own)
   useEffect(() => {
     if (selectedId !== null || !controls) return;
     const points = [...useGraphStore.getState().targets.values()];
-    const rotate = layout === LayoutKind.CLOUD_3D;
-    const radius = points.length ? cloudBounds(points, _centroid) : 0;
-    controls.enablePan = true;
-    controls.minDistance = rotate ? orbitMinDistance(radius) : 0;
-    controls.maxDistance = Math.max(orbitMaxDistance(radius), controls.minDistance + 1);
-    // and the orbit turns around the space again, not around the node that was selected
+    if (points.length) cloudBounds(points, _centroid);
     releaseRef.current = points.length ? _centroid.clone() : null;
   }, [selectedId, controls, layout]);
 
@@ -588,33 +596,63 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
    */
   const endDragRef = useRef<(commit: boolean) => void>(() => {});
   endDragRef.current = (commit) => {
-    const drag = dragRef.current;
-    if (!drag.active) return;
-    dragRef.current = IDLE_DRAG;
-    if (controls) controls.enabled = true;
-    cursorFlags.current.nodeDrag = false;
-    applyCursor();
+    const index = pressIndexRef.current;
+    const ended = arbiter.release();
+    pressIndexRef.current = -1;
+    syncInputRef.current(); // the camera is free again, the cursor follows
+    if (!ended) return;
     // a drag is not a click: the card must not open on its release
-    suppressClickRef.current = drag.moved;
-    const node = nodes[drag.index];
+    suppressClickRef.current = ended.moved;
+    const node = nodes[index];
     // a plain click never moved the card: nothing to pin or persist
-    if (!commit || !drag.moved || !node) return;
+    if (!commit || !ended.moved || !node) return;
     const pos = positionsRef.current;
     void releaseDraggedNode(node.id, {
-      x: pos[drag.index * 3],
-      y: pos[drag.index * 3 + 1],
-      z: pos[drag.index * 3 + 2],
+      x: pos[index * 3],
+      y: pos[index * 3 + 1],
+      z: pos[index * 3 + 2],
     });
   };
 
+  /**
+   * Fingers on the screen right now (window capture: counted before any scene handler). A second
+   * finger means a camera gesture (pinch / two-finger pan), never a card drag: a pinch with one
+   * finger on a card used to start dragging that card and switch the camera controls off, so the
+   * pinch did nothing (worst while a card is selected: it sits right in the middle).
+   */
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      // a second finger takes over: the card press of the first is cancelled, the camera gets it
+      if (arbiter.pointerDown(e.pointerId, asPointerKind(e.pointerType), e.isPrimary) === 'cancelPress') {
+        pressIndexRef.current = -1;
+        syncInputRef.current();
+      }
+    };
+    const up = (e: PointerEvent) => arbiter.pointerUp(e.pointerId, asPointerKind(e.pointerType));
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, [arbiter]);
+
   useEffect(() => {
     const onUp = (e: PointerEvent) => {
-      if (dragRef.current.active && e.pointerId === dragRef.current.pointerId) endDragRef.current(true);
+      if (arbiter.pressing && e.pointerId === arbiter.pressId) endDragRef.current(true);
     };
-    const onCancel = (e: PointerEvent) => {
-      if (dragRef.current.active && e.pointerId === dragRef.current.pointerId) endDragRef.current(true);
+    const onCancel = onUp;
+    const onBlur = () => {
+      if (arbiter.pressing) endDragRef.current(true);
+      arbiter.reset(); // no finger or press survives the window losing focus
+      syncInputRef.current();
     };
-    const onBlur = () => endDragRef.current(true);
+    const onHidden = () => {
+      if (document.hidden) onBlur();
+    };
+    document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     window.addEventListener('blur', onBlur);
@@ -622,24 +660,30 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onHidden);
     };
-  }, []);
+  }, [arbiter]);
 
   const applyCursor = () => {
     const f = cursorFlags.current;
-    document.body.style.cursor =
-      f.nodeDrag || f.cameraDrag ? 'grabbing' : f.hover ? 'pointer' : '';
+    const next = cursorFor({
+      hoverCard: f.hover,
+      // a mouse/pen press on a card grabs it; a finger has no cursor
+      cardHeld: arbiter.cameraHeld,
+      cameraDragging: f.cameraDrag,
+    });
+    if (document.body.style.cursor !== next) document.body.style.cursor = next;
   };
 
   useEffect(() => {
     if (!controls) return;
     const onStart = () => {
       cursorFlags.current.cameraDrag = true;
-      applyCursor();
+      syncInputRef.current();
     };
     const onEnd = () => {
       cursorFlags.current.cameraDrag = false;
-      applyCursor();
+      syncInputRef.current();
     };
     controls.addEventListener('start', onStart);
     controls.addEventListener('end', onEnd);
@@ -721,6 +765,32 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
 
   const selectedIndex = useMemo(() => nodes.findIndex((n) => n.id === selectedId), [nodes, selectedId]);
 
+  /** Radius of the laid-out cloud: the camera policy keeps an orbiting camera outside it. */
+  const cloudRadius = useMemo(
+    () => (targets.size ? cloudBounds([...targets.values()], new THREE.Vector3()) : 0),
+    [targets],
+  );
+  /**
+   * The ONE place that sets the camera controls (enabled, pan, distance limits) and the cursor,
+   * from the current state: called every frame and right after each gesture decision.
+   */
+  const syncInputRef = useRef(() => {});
+  syncInputRef.current = () => {
+    if (controls) {
+      applyCameraPolicy(
+        controls,
+        cameraPolicy({
+          orbit3d: layout === LayoutKind.CLOUD_3D,
+          cloudRadius,
+          selected: selectedIndex >= 0,
+          cardHeld: arbiter.cameraHeld,
+          lockAngles: lockAnglesRef.current,
+        }),
+      );
+    }
+    applyCursor();
+  };
+
   // per-instance type tint of the back border (node order): computed when nodes change, never in
   // useFrame. The glass is re-tinted per frame because it is drawn in depth order (see useFrame).
   useEffect(() => {
@@ -769,6 +839,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
   }, [home, nodes.length]);
 
   useFrame((state, delta) => {
+    syncInputRef.current(); // camera policy + cursor, from the current state (cheap, idempotent)
     const pos = positionsRef.current;
     if (pos.length === 0) return;
     // arriving home, cards glide out of the singularity slowly; otherwise the usual pace
@@ -799,9 +870,6 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
       _lockAt.set(pos[selectedIndex * 3], pos[selectedIndex * 3 + 1], pos[selectedIndex * 3 + 2]);
       cloud.localToWorld(_lockAt);
       controls.target.lerp(_lockAt, reducedMotion ? 1 : 1 - Math.exp(-FOCUS_FOLLOW * delta));
-      controls.enablePan = false;
-      controls.minDistance = LOCK_MIN_DISTANCE;
-      controls.maxDistance = LOCK_MAX_DISTANCE;
     }
     // released (nothing selected any more): the orbit centre glides back to the cloud's centre
     const release = releaseRef.current;
@@ -822,7 +890,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     }
 
     for (let i = 0; i < nodes.length; i++) {
-      if (i === dragRef.current.index && dragRef.current.active) continue;
+      if (i === pressIndexRef.current && arbiter.pressing) continue;
       const t = targets.get(nodes[i].id);
       if (!t) continue;
       _position.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
@@ -1119,6 +1187,10 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
             }
             const ni = slotNode(e.instanceId);
             if (ni === undefined) return;
+            // a press that travelled (a camera drag ending on a card) is not a click
+            if (e.delta > DRAG_THRESHOLD_PX[asPointerKind(e.nativeEvent instanceof PointerEvent ? e.nativeEvent.pointerType : 'mouse')]) return;
+            // the selected card is already in focus: clicking it again changes nothing (no refocus)
+            if (nodes[ni].id === selectedId && linkSourceId === null && !e.nativeEvent.shiftKey) return;
             // Shift+click links in the scene: first card = source, second = target (ARESTAS.md)
             if (e.nativeEvent.shiftKey || linkSourceId !== null) void linkPick(nodes[ni].id);
             else selectNode(nodes[ni].id);
@@ -1133,23 +1205,20 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
             e.stopPropagation();
             const ni = slotNode(e.instanceId);
             if (ni === undefined) return;
-            // a drag left over by another pointer (e.g. an interrupted touch) never blocks a new one
-            if (dragRef.current.active) endDragRef.current(true);
+            // the selected card is locked at the centre: a gesture that starts on it moves the camera
+            // (limited freedom, camera policy), it never drags the card
+            if (ni === selectedIndex) return;
+            // a press left over by another pointer (e.g. an interrupted touch) never blocks a new one
+            if (arbiter.pressing) endDragRef.current(true);
+            // the arbiter decides: a second finger on a card is a camera gesture, not a card press
+            if (!arbiter.pressCard(e.pointerId, asPointerKind(e.pointerType), e.nativeEvent.clientX, e.nativeEvent.clientY)) return;
+            pressIndexRef.current = ni;
             (e.target as Element).setPointerCapture(e.pointerId);
             suppressClickRef.current = false;
-            dragRef.current = {
-              index: ni,
-              active: true,
-              pointerId: e.pointerId,
-              startX: e.nativeEvent.clientX,
-              startY: e.nativeEvent.clientY,
-              moved: false,
-            };
             const pos = positionsRef.current;
             camera.getWorldDirection(_normal);
             // drag plane and grab offset live in world space (the ray's); positions are local
             _position.set(pos[ni * 3], pos[ni * 3 + 1], pos[ni * 3 + 2]);
-            _dragStart.copy(_position); // the selected card is held near here (FOCUS_DRAG_RADIUS)
             cloudRef.current?.localToWorld(_position);
             _plane.setFromNormalAndCoplanarPoint(_normal, _position);
             if (e.ray.intersectPlane(_plane, _hit)) {
@@ -1157,31 +1226,21 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
             } else {
               _grabOffset.set(0, 0, 0);
             }
-            if (controls) controls.enabled = false;
-            cursorFlags.current.nodeDrag = true;
-            applyCursor();
+            // mouse/pen: the camera holds still from the press; touch: once the card really drags
+            syncInputRef.current();
           }}
           onPointerMove={(e) => {
-            const drag = dragRef.current;
-            if (drag.active && e.pointerId === drag.pointerId) {
+            const step = arbiter.moveCard(e.pointerId, e.nativeEvent.clientX, e.nativeEvent.clientY);
+            if (step !== 'other') {
               e.stopPropagation();
-              if (!drag.moved) {
-                const threshold =
-                  DRAG_THRESHOLD_PX[e.pointerType as keyof typeof DRAG_THRESHOLD_PX] ?? DRAG_THRESHOLD_PX.mouse;
-                const dist = Math.hypot(e.nativeEvent.clientX - drag.startX, e.nativeEvent.clientY - drag.startY);
-                if (dist < threshold) return; // still a click: the card stays put
-                drag.moved = true;
-              }
+              if (step === 'still') return; // still a click: the card stays put
+              if (step === 'dragStart') syncInputRef.current(); // touch: now the camera holds still
               if (!e.ray.intersectPlane(_plane, _hit)) return;
-              const ni = dragRef.current.index;
+              const ni = pressIndexRef.current;
+              if (ni < 0) return;
               const pos = positionsRef.current;
               _hit.add(_grabOffset);
               cloudRef.current?.worldToLocal(_hit);
-              // the selected card: limited freedom around where it was, so it stays in focus
-              if (nodes[ni].id === selectedId) {
-                _delta.copy(_hit).sub(_dragStart);
-                if (_delta.length() > FOCUS_DRAG_RADIUS) _hit.copy(_dragStart).addScaledVector(_delta.normalize(), FOCUS_DRAG_RADIUS);
-              }
               pos[ni * 3] = _hit.x;
               pos[ni * 3 + 1] = _hit.y;
               pos[ni * 3 + 2] = _hit.z;
@@ -1211,7 +1270,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
               hoveredRef.current = -1;
               cursorFlags.current.hover = false;
             }
-            if (!dragRef.current.active || e.pointerId !== dragRef.current.pointerId) return;
+            if (!arbiter.pressing || e.pointerId !== arbiter.pressId) return;
             e.stopPropagation();
             endDragRef.current(true);
           }}

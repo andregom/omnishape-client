@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { cardPoint } from './sceneProbe';
 
 /** GitHub Pages flavor (VITE_APP_MODE=demo): seeded, no auth, zero server traffic. */
 test('demo build works offline and never calls the server', async ({ page }) => {
@@ -165,8 +166,7 @@ test('lifecycle: an event starts now; delete with undo; a space with content nee
   await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Household', exact: true }).click();
   await expect(nodes).toHaveText(['Cleaning'], { timeout: 20_000 });
   await page.waitForTimeout(1500); // camera framing of the single card
-  const box = (await page.locator('canvas').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(...(await cardPoint(page)));
   const panel = page.getByRole('complementary', { name: 'Node details' });
   await expect(panel.getByRole('heading', { name: 'Cleaning' })).toBeVisible();
 
@@ -219,8 +219,7 @@ test('links: a node is linked to another from its panel, and the link can be rem
   await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Household', exact: true }).click();
   await expect(nodes).toHaveText(['Cleaning'], { timeout: 20_000 });
   await page.waitForTimeout(1500);
-  const box = (await page.locator('canvas').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(...(await cardPoint(page)));
   const links = page.getByRole('region', { name: 'Links' });
   await links.getByLabel('Link to').selectOption({ label: 'Health' });
   await links.getByLabel('Relation', { exact: true }).selectOption('BLOCKS');
@@ -244,8 +243,7 @@ test('selecting a card opens its panel AND options around it; the icon is chosen
   await page.getByRole('navigation', { name: 'Spaces' }).getByRole('button', { name: 'Household', exact: true }).click();
   await expect(nodes).toHaveText(['Cleaning'], { timeout: 20_000 });
   await page.waitForTimeout(1500);
-  const box = (await page.locator('canvas').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(...(await cardPoint(page)));
 
   // both at once: the details in the side panel and the options in the upper semicircle
   const panel = page.getByRole('complementary', { name: 'Node details' });
@@ -303,8 +301,7 @@ test('task items: a required item blocks completion (conventional) or warns (sim
   await spaces.getByRole('button', { name: 'Cleaning', exact: true }).click();
   await expect(nodes).toHaveText(['Shopping list'], { timeout: 20_000 });
   await page.waitForTimeout(1500);
-  const box = (await page.locator('canvas').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(...(await cardPoint(page)));
   const panel = page.getByRole('complementary', { name: 'Node details' });
   await expect(panel.getByRole('heading', { name: 'Shopping list' })).toBeVisible();
 
