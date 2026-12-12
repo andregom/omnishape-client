@@ -8,6 +8,7 @@ import { GraphNode } from '../../domain/model/GraphNode';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { BlackHole } from './BlackHole';
+import { SpaceLens } from './SpaceLens';
 import { EdgeLayer, EdgeLayerHandle } from './EdgeLayer';
 import { ICON_TYPE, iconKeyOf, NODE_ICON_PATHS } from '../nodeIcons';
 import { resolveBackdrop } from '../../domain/model/Backdrop';
@@ -1227,6 +1228,8 @@ export function GraphCanvas() {
       )}
       <CameraRig />
       <GraphScene nodes={nodes} scene={scene} />
+      {/* the space bends around the cursor / touch point (ROADMAP U.13) */}
+      <SpaceLens enabled={!prefersReducedMotion()} />
     </Canvas>
   );
 }
