@@ -37,6 +37,13 @@ export interface CameraPolicyInput {
    * (the node stays alive in 3D) but never so far that the node goes behind others.
    */
   readonly lockAngles?: { readonly azimuth: number; readonly polar: number } | null;
+  /**
+   * Right after a selection the orbit centre is still gliding from the cloud's centre (behind the
+   * node) onto the node. Measured from that moving centre, the lock's far limit would pull the
+   * camera forward and leave the card far closer than the focus put it (it filled the screen):
+   * until the centre arrives, the far limit stays the free one and the camera holds still.
+   */
+  readonly lockSettling?: boolean;
 }
 
 /** While a node is selected the distance to it stays in this short range (layout units). */
@@ -53,6 +60,12 @@ const FREE_ANGLES = {
   maxPolarAngle: Math.PI,
 } as const;
 
+/** Far limit of the free camera (no selection). */
+function freeMaxDistance(input: CameraPolicyInput): number {
+  const minDistance = input.orbit3d ? orbitMinDistance(input.cloudRadius) : 0;
+  return Math.max(orbitMaxDistance(input.cloudRadius), minDistance + 1);
+}
+
 export function cameraPolicy(input: CameraPolicyInput): CameraPolicy {
   const enabled = !input.cardHeld;
   if (input.selected) {
@@ -61,7 +74,7 @@ export function cameraPolicy(input: CameraPolicyInput): CameraPolicy {
       enabled,
       enablePan: false,
       minDistance: LOCK_MIN_DISTANCE,
-      maxDistance: LOCK_MAX_DISTANCE,
+      maxDistance: input.lockSettling ? Math.max(freeMaxDistance(input), LOCK_MAX_DISTANCE) : LOCK_MAX_DISTANCE,
       ...(a
         ? {
             minAzimuthAngle: a.azimuth - LOCK_AZIMUTH_RANGE,
@@ -77,7 +90,7 @@ export function cameraPolicy(input: CameraPolicyInput): CameraPolicy {
     enabled,
     enablePan: true,
     minDistance,
-    maxDistance: Math.max(orbitMaxDistance(input.cloudRadius), minDistance + 1),
+    maxDistance: freeMaxDistance(input),
     ...FREE_ANGLES,
   };
 }

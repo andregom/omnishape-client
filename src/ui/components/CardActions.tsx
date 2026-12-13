@@ -1,13 +1,15 @@
 import { Html } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as THREE from 'three';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { childCount, isDefaultSpace, isSpace } from '../../domain/model/Space';
 import { cardActionArc, CardActionKind } from '../cardActions';
+import { labelUpOffset } from '../labelPlacement';
 import { TYPE_COLORS } from '../nodeIcons';
 import { isolateFromScene } from '../overlayEvents';
+import { FOCUS_VEIL, LABEL } from '../scene/cardStyle';
 import { useGraphStore } from '../store/graphStore';
 
 /**
@@ -18,6 +20,10 @@ import { useGraphStore } from '../store/graphStore';
  *
  * Follows the card from the parent's frame loop (`update`), like the edges; the radius tracks the
  * card's size on screen through a CSS variable, so nothing re-renders per frame.
+ *
+ * While they are open, a veil (FOCUS_VEIL) puts the scene behind them slightly out of focus: one
+ * CSS backdrop blur laid right over the canvas, under these options, with soft clear holes over
+ * the selected card and its name. It fades in and out (instantly with reduced motion).
  */
 export interface CardActionsHandle {
   /** `at` = selected card centre (cloud-local) or null; `half` = card half size (local units). */
@@ -40,6 +46,12 @@ const RING_GAP_PX = 96;
 const _world = new THREE.Vector3();
 const _edge = new THREE.Vector3();
 const _right = new THREE.Vector3();
+const _up = new THREE.Vector3();
+const _name = new THREE.Vector3();
+
+/** The veil's clear holes on screen (CSS px): card centre + radius, name centre + half sizes. */
+type VeilHoles = [cx: number, cy: number, cr: number, nx: number, ny: number, nw: number, nh: number];
+const VEIL_VARS = ['--cx', '--cy', '--cr', '--nx', '--ny', '--nw', '--nh'] as const;
 
 interface Props {
   readonly node: GraphNode | null;
@@ -52,6 +64,13 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
   const groupRef = useRef<THREE.Group>(null);
   const ringRef = useRef<HTMLDivElement>(null);
   const radiusRef = useRef(0);
+  const veilRef = useRef<HTMLDivElement | null>(null);
+  const veilOn = useRef(false);
+  const holes = useRef<VeilHoles>([0, 0, 0, 0, 0, 0, 0]);
+  /** What the veil's CSS variables hold now: written only when a hole moves by half a pixel. */
+  const applied = useRef<VeilHoles>([-1, -1, -1, -1, -1, -1, -1]);
+  const titleLength = useRef(0);
+  const gl = useThree((s) => s.gl);
   const nodes = useGraphStore((s) => s.nodes);
   const enterSpace = useGraphStore((s) => s.enterSpace);
   const linkPick = useGraphStore((s) => s.linkPick);
@@ -72,6 +91,30 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
     return out;
   }, [node]);
   const arc = useMemo(() => cardActionArc(kinds.length), [kinds.length]);
+  titleLength.current = node?.title.length ?? 0;
+
+  // the veil: one element right over the canvas (under every overlay drei adds after it)
+  useEffect(() => {
+    const canvas = gl.domElement;
+    if (!canvas.parentElement) return;
+    const veil = document.createElement('div');
+    veil.className = 'focus-veil';
+    veil.setAttribute('aria-hidden', 'true');
+    veil.style.setProperty('--veil-blur', `${FOCUS_VEIL.blurPx}px`);
+    veil.style.setProperty('--veil-dim', String(FOCUS_VEIL.dim));
+    veil.style.setProperty('--veil-fade', `${FOCUS_VEIL.fadeMs}ms`);
+    canvas.after(veil);
+    veilRef.current = veil;
+    return () => {
+      veil.remove();
+      veilRef.current = null;
+    };
+  }, [gl]);
+  const open = node !== null && !panelForward;
+  useEffect(() => {
+    veilOn.current = open;
+    veilRef.current?.classList.toggle('is-on', open);
+  }, [open]);
 
   useImperativeHandle(
     ref,
@@ -87,14 +130,37 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
         _edge.copy(_world).addScaledVector(_right, half);
         _world.project(camera);
         _edge.project(camera);
-        const px = (Math.abs(_edge.x - _world.x) * size.width) / 2 + RING_GAP_PX;
+        const halfPx = (Math.abs(_edge.x - _world.x) * size.width) / 2;
+        const px = halfPx + RING_GAP_PX;
         if (Math.abs(px - radiusRef.current) > 0.5) {
           radiusRef.current = px;
           ring.style.setProperty('--r', `${px.toFixed(1)}px`);
         }
+        const veil = veilRef.current;
+        if (!veil || !veilOn.current || half <= 0) return;
+        // the name sits under the card (anchored at its top), centred on the card
+        _up.setFromMatrixColumn(camera.matrixWorld, 1);
+        group.parent.localToWorld(_name.copy(at));
+        _name.addScaledVector(_up, labelUpOffset('below', half) - LABEL.fontSize * 0.6).project(camera);
+        const pxPerUnit = halfPx / half;
+        const nh = FOCUS_VEIL.nameHalfHeight * LABEL.fontSize * pxPerUnit;
+        const h = holes.current;
+        h[0] = ((_world.x + 1) / 2) * size.width;
+        h[1] = ((1 - _world.y) / 2) * size.height;
+        h[2] = halfPx * FOCUS_VEIL.cardHole;
+        h[3] = ((_name.x + 1) / 2) * size.width;
+        h[4] = ((1 - _name.y) / 2) * size.height;
+        h[5] = Math.max(halfPx, titleLength.current * FOCUS_VEIL.nameCharWidth * LABEL.fontSize * pxPerUnit) + nh;
+        h[6] = nh;
+        const a = applied.current;
+        for (let i = 0; i < VEIL_VARS.length; i++) {
+          if (Math.abs(h[i] - a[i]) < 0.5) continue;
+          a[i] = h[i];
+          veil.style.setProperty(VEIL_VARS[i], `${h[i].toFixed(1)}px`);
+        }
       },
     }),
-    [camera, size.width],
+    [camera, size.width, size.height],
   );
 
   if (!node || panelForward) return null;

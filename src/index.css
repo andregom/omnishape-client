@@ -342,3 +342,44 @@ body {
     opacity: 1;
   }
 }
+
+/* Focus veil (CardActions.tsx, FOCUS_VEIL in scene/cardStyle.ts): while the options around the
+   selected card are open, the scene behind them goes slightly out of focus, except soft clear
+   holes over the selected card and its name. One backdrop blur over the canvas, under the
+   options; hidden (not only transparent) while closed, so it costs nothing then. */
+.focus-veil {
+  position: absolute;
+  inset: 0;
+  /* no z-index: it paints right after the canvas and before every overlay that follows it in
+     the page (the options, the Trail, the notices), which stay sharp */
+  pointer-events: none;
+  background: rgb(11 16 32 / var(--veil-dim, 0.1));
+  -webkit-backdrop-filter: blur(var(--veil-blur, 2.5px));
+  backdrop-filter: blur(var(--veil-blur, 2.5px));
+  -webkit-mask-image:
+    radial-gradient(circle at var(--cx, 50%) var(--cy, 50%), transparent calc(var(--cr, 0px) * 0.72), #000 var(--cr, 0px)),
+    radial-gradient(var(--nw, 0px) var(--nh, 0px) at var(--nx, 50%) var(--ny, 50%), transparent 55%, #000 100%);
+  mask-image:
+    radial-gradient(circle at var(--cx, 50%) var(--cy, 50%), transparent calc(var(--cr, 0px) * 0.72), #000 var(--cr, 0px)),
+    radial-gradient(var(--nw, 0px) var(--nh, 0px) at var(--nx, 50%) var(--ny, 50%), transparent 55%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--veil-fade, 320ms) ease,
+    visibility 0s linear var(--veil-fade, 320ms);
+}
+.focus-veil.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--veil-fade, 320ms) ease,
+    visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-veil,
+  .focus-veil.is-on {
+    transition: none;
+  }
+}
