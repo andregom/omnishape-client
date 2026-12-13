@@ -97,6 +97,21 @@ export const TYPE_COLORS: Readonly<Record<string, string>> = {
   SPACE: '#5eead4',
 };
 
+/**
+ * The icon of each node type: one SVG path in a 128×128 cell (stroke 8), the same drawing the
+ * 3D atlas always had, now as data instead of canvas calls. Unknown types draw the NOTE icon.
+ */
+export const TYPE_ICON_PATHS: Readonly<Record<string, string>> = {
+  TASK: 'M36 36h56v56h-56zM48 64L59 76L82 50',
+  COMPLETED: 'M93 64A29 29 0 1 1 35 64A29 29 0 1 1 93 64M50 64L60 74L80 52',
+  EVENT: 'M36 42h56v50h-56zM36 56L92 56M50 34L50 46M78 34L78 46M48 68L56 68M62 68L70 68M48 78L56 78',
+  KNOWLEDGE: 'M64 48C55 40 44 39 34 43L34 86C44 82 55 83 64 90C73 83 84 82 94 86L94 43C84 39 73 40 64 48zM64 48L64 90',
+  NOTE: 'M36 34h56v60h-56zM48 52L80 52M48 64L80 64M48 76L70 76',
+  DOCUMENT: 'M42 32h44v64h-44zM52 48L76 48M52 60L76 60M52 72L68 72',
+  // a cube seen from a corner: a container you can step into
+  SPACE: 'M64 32L92 48L92 80L64 96L36 80L36 48zM36 48L64 64L92 48M64 64L64 96',
+};
+
 /** Icon by subtype, when the node has no icon of its own. */
 const KIND_ICONS: Readonly<Record<string, string>> = {
   book: 'book',

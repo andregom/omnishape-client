@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../store/graphStore';
+import { prefersReducedMotion } from '../reducedMotion';
 
 /**
  * Settings menu, top-right of the scene (REQUISITOS-2026-12-12 #4).
@@ -27,8 +28,6 @@ const NAME_LAG_MS = 220;
 /** Closing runs the opening backwards: names leave first, then icons, bottom item first. */
 const ICON_OUT_MS = 380;
 const CLOSE_TOTAL_MS = (ITEMS.length - 1) * WAVE_STEP_MS + NAME_LAG_MS + ICON_OUT_MS;
-const reducedMotion = () =>
-  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function Icon({ d }: { d: string }) {
   return (
@@ -52,7 +51,7 @@ export const SettingsMenu = memo(function SettingsMenu() {
     return () => clearTimeout(timer);
   }, [closing]);
   const toggle = () => {
-    if (open && !reducedMotion()) setClosing(true);
+    if (open && !prefersReducedMotion()) setClosing(true);
     setOpen((v) => !v);
   };
   const backdrop = useGraphStore((s) => s.homeBackdrop);
