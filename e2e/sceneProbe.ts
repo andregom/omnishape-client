@@ -42,6 +42,33 @@ export async function camera(page: Page, label: string | null = null): Promise<C
   }, label);
 }
 
+/**
+ * What the 3D scene has drawn: card faces (0 while the scene is still suspended, e.g. waiting for
+ * a font) and its texts (card names, relation labels), with how many troika has laid out.
+ */
+export async function sceneTexts(page: Page): Promise<{ faces: number; texts: number; synced: number }> {
+  return page.evaluate(async () => {
+    const out = { faces: 0, texts: 0, synced: 0 };
+    const url = performance
+      .getEntriesByType('resource')
+      .map((e) => e.name)
+      .find((n) => n.includes('@react-three_fiber.js'));
+    const canvas = document.querySelector('canvas');
+    if (!url || !canvas) return out; // the scene is not up yet
+    const root = (await import(url))._roots.get(canvas);
+    if (!root) return out;
+    const st = root.store.getState();
+    st.scene.traverse((o: { isInstancedMesh?: boolean; renderOrder?: number; count?: number; text?: unknown; textRenderInfo?: unknown }) => {
+      if (o.isInstancedMesh && o.renderOrder === 3) out.faces = o.count ?? 0; // the faces mesh (CardMeshes)
+      if (typeof o.text === 'string') {
+        out.texts++;
+        if (o.textRenderInfo) out.synced++;
+      }
+    });
+    return out;
+  });
+}
+
 export const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** Click (mouse) or tap (touch) at a point. */
