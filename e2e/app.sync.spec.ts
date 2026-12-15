@@ -129,6 +129,9 @@ test('two devices stay in sync through server-java', async ({ browser }) => {
 });
 
 test('dev: a reload keeps the session and the synced graph (ADR-003 D10)', async ({ page }) => {
+  // register + first Sync (now the whole outbox, every default space) + reload + pull: ~50 s on a
+  // busy machine, too close to the 60 s default
+  test.setTimeout(120_000);
   // Self-contained account. The E2E serves the client with `vite` (dev), so the session
   // store is DevSessionStore (sessionStorage) — production builds keep it in memory only.
   const user = `e2e-reload-${Date.now()}@omnishape.test`;
