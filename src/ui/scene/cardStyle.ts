@@ -64,8 +64,12 @@ export const HOVER = {
 
 /** The selected card (law F7: locked at the centre and always in front). */
 export const SELECTION = {
-  /** Extra size of the selected card. */
-  scale: 1.06,
+  /**
+   * Size of the selected card relative to its priority size. Below 1 on purpose (user, 2026-12-13):
+   * the card at the centre should look as it does from 8.5 units away while the camera stays at the
+   * focus distance (7), so the cards around it keep their size. 1.06 × 7 / 8.5 ≈ 0.87.
+   */
+  scale: 0.87,
   /**
    * Any card nearer to the camera than the selected one, plus this gap (layout units), recedes
    * along its own line of sight until it is behind: same place on screen, only deeper.
