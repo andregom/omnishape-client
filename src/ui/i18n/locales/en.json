@@ -441,5 +441,38 @@
     "details": "Details",
     "remove": "Delete",
     "disable": "Disable"
+  },
+  "carousel": {
+    "nav": "Cards in this space",
+    "previous": "Previous card",
+    "next": "Next card",
+    "previousCard": "Previous card: {{title}}",
+    "nextCard": "Next card: {{title}}",
+    "position": "{{index}} of {{total}}"
+  },
+  "page": {
+    "open": "Open page",
+    "openShort": "Page",
+    "label": "Node page",
+    "back": "Back to the space",
+    "edit": "Edit in the space",
+    "notFound": "This node does not exist (it may have been deleted).",
+    "empty": "Nothing written yet."
+  },
+  "ink": {
+    "title": "Handwriting",
+    "area": "Drawing area, {{count}} strokes",
+    "tools": "Pen",
+    "colors": {
+      "light": "Light ink",
+      "blue": "Blue ink",
+      "amber": "Amber ink",
+      "pink": "Pink ink"
+    },
+    "thin": "Thin pen",
+    "thick": "Thick pen",
+    "undo": "Undo",
+    "clear": "Clear",
+    "preview": "Handwriting of {{title}}"
   }
 }

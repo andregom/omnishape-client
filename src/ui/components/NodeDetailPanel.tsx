@@ -32,6 +32,9 @@ import { canChangeType, childCount, descendantsOf, effectivePresets, isDefaultSp
 import { autoIconOf, ICON_TYPE, iconChoices, NODE_ICON_PATHS, TYPE_COLORS } from '../nodeIcons';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
 import { NO_SHEET, nextSheetMemory, sheetStateOf } from '../panel/sheetState';
+import { decodeInk, encodeInk, type InkStroke } from '../../domain/model/Ink';
+import { HandwritingPad } from './HandwritingPad';
+import { CardCarousel } from './CardCarousel';
 
 /** Same palette as the 3D icons (GraphCanvas TYPE_COLORS). */
 const TYPE_DOT: Record<NodeType, string> = {
@@ -480,6 +483,8 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
     return node && typeof own === 'string' && ICON_TYPE[own] === node.type ? own : null;
   });
   const [content, setContent] = useState(node?.contentMarkdown ?? '');
+  /** Handwriting ink (ADR-006): kept in metadata.ink, edited by the pad. */
+  const [ink, setInk] = useState<readonly InkStroke[]>(() => decodeInk(node?.metadata.ink));
   // a new node from a preset starts "now" too (event start), highlighted like a type pick
   const [initial] = useState(() => {
     if (node) return { values: toFormValues(node.type, node.metadata), filled: [] as string[] };
@@ -514,6 +519,7 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const handwriting = type === NodeType.NOTE && kind === 'handwriting';
   const errorText = (key: string) => (errors[key] ? t(`fieldError.${errors[key]}`) : undefined);
   const touch = () => setSaved(false);
 
@@ -548,6 +554,11 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
     const metadata: Record<string, unknown> = { ...result.value.metadata };
     if (icon) metadata.icon = icon;
     else if (node) delete metadata.icon; // "Auto" on an existing node: the scope decides again
+    // the ink belongs to a handwriting note; changing the kind keeps it (switching back restores it)
+    if (handwriting) {
+      if (ink.length) metadata.ink = encodeInk(ink);
+      else delete metadata.ink;
+    }
     const changes = { ...result.value, metadata };
     setSaving(true);
     try {
@@ -753,6 +764,19 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
                 </Field>
               );
             })}
+          </div>
+        )}
+
+        {handwriting && (
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] uppercase tracking-wide text-slate-500">{t('ink.title')}</span>
+            <HandwritingPad
+              value={ink}
+              onChange={(next) => {
+                setInk(next);
+                touch();
+              }}
+            />
           </div>
         )}
 
@@ -1149,6 +1173,9 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
   const closePanel = useGraphStore((s) => s.closePanel);
   const forward = useGraphStore((s) => s.panelForward);
   const bringPanelForward = useGraphStore((s) => s.bringPanelForward);
+  const openNodePage = useGraphStore((s) => s.openNodePage);
+  /** The node the carousel last moved to: its sheet arrives by the ring's turn, not the flip. */
+  const [browsed, setBrowsed] = useState<string | null>(null);
 
   const node = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId]);
   // side / front / back-after-front, remembered for this showing only (ui/panel/sheetState.ts)
@@ -1169,12 +1196,16 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
       : t('detail.newTitle');
 
   return (
-    // a fixed section of the screen, floating over the scene: recessed in depth when a node is just
-    // selected, coming to the front for Details/Edit or as soon as it is touched (spec §4)
+    // at the front, the sheet is the centre of a card carousel of the space (spec §4.1)
+    <CardCarousel node={node} active={forward && !!node} onBrowse={setBrowsed}>
+    {/* a fixed section of the screen, floating over the scene: recessed in depth when a node is just
+        selected, coming to the front for Details/Edit or as soon as it is touched (spec §4) */}
     <aside
       id="node-details"
       key={node?.id ?? 'new' /* a new node slides in again */}
+      tabIndex={-1}
       data-forward={sheetState}
+      data-arrive={node && browsed === node.id && forward ? 'carousel' : undefined}
       onPointerDownCapture={() => bringPanelForward(true)}
       onFocusCapture={() => bringPanelForward(true)}
       style={{ ['--tint' as string]: TYPE_COLORS[node?.type ?? ''] ?? '#38bdf8' }}
@@ -1188,6 +1219,22 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
           </h2>
           {!node && <p className="truncate text-[11px] text-slate-500">{t('detail.createIn', { space: spaceName })}</p>}
         </div>
+        {node && (
+          // the node's own page (route #/node/<id>, ui/route.ts)
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openNodePage(node.id);
+            }}
+            aria-label={t('page.open')}
+            title={t('page.open')}
+            className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+          >
+            <span aria-hidden>⤢</span>
+            {forward && <span>{t('page.openShort')}</span>}
+          </button>
+        )}
         {forward && node && (
           // the way back from the front: the sheet returns to its place at the side
           <button
@@ -1199,7 +1246,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
             onPointerDownCapture={(e) => e.stopPropagation()}
             aria-label={t('detail.sendBack')}
             title={t('detail.sendBack')}
-            className="ml-auto rounded px-1.5 py-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            className="rounded px-1.5 py-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
           >
             ⇲
           </button>
@@ -1220,5 +1267,6 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
       {node && <DeleteNode node={node} />}
       {node && <DeveloperDetails node={node} />}
     </aside>
+    </CardCarousel>
   );
 });

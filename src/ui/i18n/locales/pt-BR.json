@@ -441,5 +441,38 @@
     "details": "Detalhes",
     "remove": "Excluir",
     "disable": "Desabilitar"
+  },
+  "carousel": {
+    "nav": "Cards deste espaço",
+    "previous": "Card anterior",
+    "next": "Próximo card",
+    "previousCard": "Card anterior: {{title}}",
+    "nextCard": "Próximo card: {{title}}",
+    "position": "{{index}} de {{total}}"
+  },
+  "page": {
+    "open": "Abrir página",
+    "openShort": "Página",
+    "label": "Página do nó",
+    "back": "Voltar ao espaço",
+    "edit": "Editar no espaço",
+    "notFound": "Este nó não existe (talvez tenha sido excluído).",
+    "empty": "Nada escrito ainda."
+  },
+  "ink": {
+    "title": "Escrita à mão",
+    "area": "Área de desenho, {{count}} traços",
+    "tools": "Caneta",
+    "colors": {
+      "light": "Tinta clara",
+      "blue": "Tinta azul",
+      "amber": "Tinta âmbar",
+      "pink": "Tinta rosa"
+    },
+    "thin": "Caneta fina",
+    "thick": "Caneta grossa",
+    "undo": "Desfazer",
+    "clear": "Limpar",
+    "preview": "Escrita à mão de {{title}}"
   }
 }
