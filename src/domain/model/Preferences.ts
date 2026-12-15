@@ -1,4 +1,5 @@
 import { BACKDROPS, BackdropKind } from './Backdrop';
+import { CLOUD_ARRANGEMENTS, CloudArrangement } from './CloudArrangement';
 import { GraphNode } from './GraphNode';
 import { deterministicUuid } from '../service/deterministicId';
 import { CompletionMode } from './TaskItems';
@@ -17,6 +18,8 @@ export interface UserPreferences {
   readonly completionMode: CompletionMode;
   /** Show the links (edges) between nodes. */
   readonly showEdges: boolean;
+  /** How the 3D cloud arranges its nodes (sphere or orbits). */
+  readonly cloudArrangement: CloudArrangement;
 }
 
 export const PREFERENCES_SYSTEM = 'preferences';
@@ -49,5 +52,7 @@ export function readPreferences(node: GraphNode | undefined): Partial<UserPrefer
   if (anchor) out.edgeAnchor = anchor;
   const completion = one(m.completionMode, ['strict', 'simple'] as const);
   if (completion) out.completionMode = completion;
+  const arrangement = one(m.cloudArrangement, CLOUD_ARRANGEMENTS);
+  if (arrangement) out.cloudArrangement = arrangement;
   return out;
 }

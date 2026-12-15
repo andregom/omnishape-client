@@ -359,7 +359,11 @@
   "backdrop": {
     "label": "Fundo",
     "singularity": "Singularidade",
+    "solar": "Sistema solar",
     "none": "Nenhum"
+  },
+  "layout": {
+    "orbits": "Órbitas"
   },
   "settings": {
     "open": "Configurações",
