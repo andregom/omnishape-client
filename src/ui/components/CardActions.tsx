@@ -6,10 +6,11 @@ import * as THREE from 'three';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { childCount, isDefaultSpace, isSpace } from '../../domain/model/Space';
 import { cardActionArc, CardActionKind } from '../cardActions';
+import { FOCUS_DISTANCE } from '../focusTransform';
 import { labelUpOffset } from '../labelPlacement';
 import { TYPE_COLORS } from '../nodeIcons';
 import { isolateFromScene } from '../overlayEvents';
-import { FOCUS_VEIL, LABEL } from '../scene/cardStyle';
+import { CARD_ACTIONS, FOCUS_VEIL, LABEL } from '../scene/cardStyle';
 import { useGraphStore } from '../store/graphStore';
 
 /**
@@ -40,8 +41,6 @@ const ACTION_ICONS: Readonly<Record<CardActionKind, string>> = {
   disable: 'M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8',
 };
 
-/** Gap between the card's rim and the buttons, in CSS pixels (clears the name above the card). */
-const RING_GAP_PX = 96;
 
 const _world = new THREE.Vector3();
 const _edge = new THREE.Vector3();
@@ -64,6 +63,7 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
   const groupRef = useRef<THREE.Group>(null);
   const ringRef = useRef<HTMLDivElement>(null);
   const radiusRef = useRef(0);
+  const growRef = useRef(1);
   const veilRef = useRef<HTMLDivElement | null>(null);
   const veilOn = useRef(false);
   const holes = useRef<VeilHoles>([0, 0, 0, 0, 0, 0, 0]);
@@ -128,10 +128,17 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
         group.parent.localToWorld(_world.copy(at));
         _right.setFromMatrixColumn(camera.matrixWorld, 0);
         _edge.copy(_world).addScaledVector(_right, half);
+        // nearer than the focus distance, the options grow with the card (never below 44 px)
+        const near = _world.distanceTo(camera.position);
+        const grow = Math.min(CARD_ACTIONS.maxScale, Math.max(1, near > 1e-3 ? FOCUS_DISTANCE / near : 1));
+        if (Math.abs(grow - growRef.current) > 0.01) {
+          growRef.current = grow;
+          ring.style.setProperty('--s', grow.toFixed(3));
+        }
         _world.project(camera);
         _edge.project(camera);
         const halfPx = (Math.abs(_edge.x - _world.x) * size.width) / 2;
-        const px = halfPx + RING_GAP_PX;
+        const px = halfPx + CARD_ACTIONS.ringGapPx * growRef.current;
         if (Math.abs(px - radiusRef.current) > 0.5) {
           radiusRef.current = px;
           ring.style.setProperty('--r', `${px.toFixed(1)}px`);
@@ -223,7 +230,7 @@ export const CardActions = forwardRef<CardActionsHandle, Props>(function CardAct
           role="toolbar"
           aria-label={t('actions.toolbar', { node: node.title })}
           className="card-actions relative h-0 w-0"
-          style={{ ['--r' as string]: `${radiusRef.current || 90}px`, ['--tint' as string]: tint }}
+          style={{ ['--r' as string]: `${radiusRef.current || 90}px`, ['--s' as string]: growRef.current, ['--tint' as string]: tint }}
         >
           {kinds.map((kind, i) => (
             <div

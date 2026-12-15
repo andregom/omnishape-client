@@ -125,9 +125,10 @@ body {
   position: absolute;
   left: 0;
   top: 0;
-  width: 44px;
-  height: 44px;
-  margin: -22px 0 0 -22px; /* centred on its slot */
+  /* --s: growth with the card while zoomed in on it (CardActions, CARD_ACTIONS.maxScale) */
+  width: calc(44px * var(--s, 1));
+  height: calc(44px * var(--s, 1));
+  margin: calc(-22px * var(--s, 1)) 0 0 calc(-22px * var(--s, 1)); /* centred on its slot */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -146,6 +147,10 @@ body {
   animation-delay: calc(var(--i) * 45ms);
   transition: background 0.15s, border-color 0.15s, transform 0.15s;
 }
+.card-action svg {
+  width: calc(20px * var(--s, 1));
+  height: calc(20px * var(--s, 1));
+}
 .card-action:hover,
 .card-action:focus-visible {
   border-color: var(--tint);
@@ -159,9 +164,9 @@ body {
 }
 .card-action-label {
   position: absolute;
-  bottom: 47px; /* above the button: below it the card's own name sits */
+  bottom: calc(47px * var(--s, 1)); /* above the button: below it the card's own name sits */
   white-space: nowrap;
-  font-size: 10px;
+  font-size: calc(10px * var(--s, 1));
   line-height: 1;
   color: #cbd5e1;
   text-shadow: 0 1px 2px #0b1020, 0 0 6px #0b1020;

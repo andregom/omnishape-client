@@ -101,6 +101,18 @@ export const FOCUS_VEIL = {
   fadeMs: 320,
 } as const;
 
+/**
+ * The options around the selected card (components/CardActions). Zooming in on the selected card
+ * makes them grow with it (in proportion to how near the card is compared with the focus distance),
+ * up to maxScale; zooming out they keep their size: 44 px is the touch minimum (spec §3.1).
+ */
+export const CARD_ACTIONS = {
+  /** Gap between the card's rim and the buttons at the focus distance (CSS px): clears the name. */
+  ringGapPx: 96,
+  /** Largest growth of the buttons, gap and labels (≥ 1). */
+  maxScale: 1.3,
+} as const;
+
 /** Motion of the whole view. */
 export const MOTION = {
   /** Rate of the cloud (and the orbit centre) gliding to a focused node (1/s). */

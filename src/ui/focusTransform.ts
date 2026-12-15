@@ -75,6 +75,12 @@ export interface FocusInput {
    * only translate, so their rows and columns stay aligned with the screen.
    */
   readonly rotate: boolean;
+  /**
+   * Nearest the node may end up (world units), when the caller holds the camera farther away
+   * afterwards (a selection locks it within LOCK_MIN_DISTANCE): bringing the node in at that
+   * distance avoids a jump when the lock's limit applies. Default FOCUS_MIN_DISTANCE.
+   */
+  readonly minDistance?: number;
 }
 
 export interface FocusTransform {
@@ -109,6 +115,7 @@ export function computeFocusTransform(input: FocusInput, out?: FocusTransform): 
   const depth = _v.dot(cameraDirection);
   // (behind the camera or too close to read: back to the preferred distance)
   let distance = depth > FOCUS_MIN_DISTANCE ? Math.min(depth, FOCUS_DISTANCE) : FOCUS_DISTANCE;
+  if (input.minDistance !== undefined) distance = Math.max(distance, Math.min(input.minDistance, FOCUS_DISTANCE));
 
   if (input.rotate) {
     // smallest turn, from the current orientation, that points the node at the camera

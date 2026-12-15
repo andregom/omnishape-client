@@ -4,7 +4,7 @@ import { Vec3 } from '../../domain/model/Vec3';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { cloudBounds, computeFocusTransform, FocusTransform } from '../focusTransform';
 import { useGraphStore } from '../store/graphStore';
-import { applyCameraPolicy, cameraPolicy, PolicyTarget } from './cameraPolicy';
+import { applyCameraPolicy, cameraPolicy, LOCK_MIN_DISTANCE, PolicyTarget } from './cameraPolicy';
 import { GestureArbiter } from './gestureArbiter';
 import { SceneCursor } from './sceneCursor';
 
@@ -131,6 +131,8 @@ export function useSceneView(input: SceneViewInput): SceneView {
         cameraDirection: _camDir,
         points,
         rotate: layout === LayoutKind.CLOUD_3D,
+        // a focus is a selection (locked within LOCK_MIN_DISTANCE): land there, no jump after
+        minDistance: LOCK_MIN_DISTANCE,
       },
       goal,
     );

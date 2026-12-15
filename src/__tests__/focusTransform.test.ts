@@ -23,6 +23,7 @@ type Opts = Partial<{
   centroid: THREE.Vector3;
   points: THREE.Vector3[];
   camera: THREE.Vector3;
+  minDistance: number;
 }>;
 
 function focus(node: THREE.Vector3, opts: Opts = {}) {
@@ -38,6 +39,7 @@ function focus(node: THREE.Vector3, opts: Opts = {}) {
     cameraPosition: opts.camera ?? cam,
     cameraDirection: dir,
     rotate: opts.rotate ?? false,
+    minDistance: opts.minDistance,
   });
 }
 
@@ -74,6 +76,14 @@ describe('computeFocusTransform', () => {
     const t = focus(node);
     expect(world(node, t).z).toBeCloseTo(15);
     expect(world(node, t).x).toBeCloseTo(0);
+  });
+
+  it('a selection lands no nearer than the lock minimum (no jump when the lock limits apply)', () => {
+    const node = new THREE.Vector3(1, 0, 15); // 5 units in front of the camera
+    expect(focus(node, { minDistance: 5.5 }).focusPoint.z).toBeCloseTo(20 - 5.5);
+    // farther than the minimum: untouched; a minimum beyond the preferred distance never applies
+    expect(focus(new THREE.Vector3(0, 0, 14), { minDistance: 5.5 }).focusPoint.z).toBeCloseTo(14);
+    expect(focus(node, { minDistance: 50 }).focusPoint.z).toBeCloseTo(20 - FOCUS_DISTANCE);
   });
 
   it('a node too close or behind the camera goes back to the preferred distance', () => {
