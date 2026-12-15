@@ -4,11 +4,16 @@ import * as THREE from 'three';
 import { LayoutKind } from '../../domain/port/ILayoutStrategy';
 import { useGraphStore } from '../store/graphStore';
 
-/** Frames the camera on the layout's bounding box when the layout, space or node count changes. */
+/** Height of the 3D camera over the cloud, relative to its distance (sphere, orbits). */
+const SPHERE_VIEW_RISE = 0.35;
+const ORBITS_VIEW_RISE = 0.6;
+
+/** Frames the camera on the layout's bounding box when the layout (or the cloud's arrangement), space or node count changes. */
 export function CameraRig() {
   const layout = useGraphStore((s) => s.layout);
   const nodeCount = useGraphStore((s) => s.visibleNodes.length);
   const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
+  const arrangement = useGraphStore((s) => s.cloudArrangement);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update(): void } | null;
 
@@ -31,7 +36,9 @@ export function CameraRig() {
     const fitDist = (span / 2 / Math.tan((fov * Math.PI) / 360)) * 1.3 + 2.5;
 
     if (layout === LayoutKind.CLOUD_3D) {
-      camera.position.set(centre.x, centre.y + fitDist * 0.35, centre.z + fitDist);
+      // the orbits lie nearly flat: seen from higher up, they open into ellipses
+      const rise = arrangement === 'orbits' ? ORBITS_VIEW_RISE : SPHERE_VIEW_RISE;
+      camera.position.set(centre.x, centre.y + fitDist * rise, centre.z + fitDist);
     } else if (layout === LayoutKind.DRAWER_PERSPECTIVE) {
       // stand in front of the drawer, slightly above, looking down the file line
       camera.position.set(centre.x, centre.y + fitDist * 0.3, max.z + fitDist * 0.85);
@@ -43,7 +50,7 @@ export function CameraRig() {
       controls.target.copy(centre);
       controls.update();
     }
-  }, [layout, nodeCount, currentSpaceId, camera, controls]);
+  }, [layout, arrangement, nodeCount, currentSpaceId, camera, controls]);
 
   return null;
 }

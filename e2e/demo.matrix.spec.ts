@@ -361,5 +361,48 @@ for (const input of INPUTS) {
       await pressEl(page, input, page.getByRole('button', { name: 'Expand sidebar' }));
       await expect(spaces.getByRole('button', { name: 'Exercises', exact: true })).toBeVisible();
     });
+
+    test(`${input}: Orbits arranges the cloud and a card on an orbit is pressed; the backdrop chip cycles to the solar system`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.goto('/');
+      await expect(page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem')).toHaveCount(15, { timeout: 20_000 });
+      // the demo never syncs: no Sync button, whatever the outbox holds
+      await expect(page.getByRole('button', { name: 'Sync', exact: true })).toHaveCount(0);
+
+      // Orbits: the 3D cloud in orbits; another layout and back keeps it; Cloud 3D is the sphere again
+      const orbits = page.getByRole('button', { name: 'Orbits', exact: true });
+      const sphere = page.getByRole('button', { name: 'Cloud 3D', exact: true });
+      await pressEl(page, input, orbits);
+      await expect(orbits).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+      await expect(sphere).toHaveAttribute('aria-pressed', 'false');
+      await page.waitForTimeout(2500); // cards glide onto their orbits, the camera frames them
+
+      // a card on the innermost orbit (spaces) is pressed like anywhere else: the panel opens
+      await press(page, input, ...(await cardPoint(page, 'Household')));
+      const panel = page.getByRole('complementary', { name: 'Node details' });
+      await expect(panel.getByRole('heading', { name: 'Household' })).toBeVisible({ timeout: 20_000 });
+      await press(page, input, ...(await emptySpot(page)));
+      await expect(panel).toBeHidden();
+
+      await pressEl(page, input, page.getByRole('button', { name: 'Kanban', exact: true }));
+      await expect(orbits).toHaveAttribute('aria-pressed', 'false');
+      await pressEl(page, input, orbits);
+      await expect(orbits).toHaveAttribute('aria-pressed', 'true');
+      await pressEl(page, input, sphere);
+      await expect(sphere).toHaveAttribute('aria-pressed', 'true');
+      await expect(orbits).toHaveAttribute('aria-pressed', 'false');
+
+      // the backdrop chip (top right of the scene) cycles singularity -> solar system -> none -> singularity
+      const chip = page.getByRole('button', { name: 'Backdrop', exact: true });
+      const select = page.getByRole('combobox', { name: 'Backdrop' });
+      for (const next of ['solar', 'none', 'singularity']) {
+        await pressEl(page, input, chip);
+        await expect(select).toHaveValue(next);
+      }
+      await select.selectOption('solar');
+      await expect(chip).toHaveAttribute('aria-pressed', 'true');
+      await expect(chip).toHaveAttribute('title', 'Backdrop: Solar system');
+      await select.selectOption('singularity');
+    });
   });
 }

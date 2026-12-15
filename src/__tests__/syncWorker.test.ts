@@ -8,6 +8,7 @@ import { ISyncGateway } from '../domain/port/ISyncGateway';
 import { HlcClock } from '../domain/service/HlcClock';
 import { InMemoryGraphRepository } from '../infra/persistence/InMemoryGraphRepository';
 import { InMemoryOutboxStore } from '../infra/persistence/InMemoryOutboxStore';
+import { ObservableOutboxStore } from '../infra/persistence/ObservableOutboxStore';
 
 const WORKSPACE = 'ws-sync';
 const USER = 'user-1';
@@ -134,5 +135,45 @@ describe('SyncWorker.pullRemote', () => {
     await worker.pullRemote(WORKSPACE);
 
     expect(await repo.getNode(WORKSPACE, remoteId)).not.toBeNull();
+  });
+});
+
+describe('pending changes (the Sync button shows only with something to send)', () => {
+  it('hasPending follows the outbox, and the observable outbox tells when it changed', async () => {
+    const outbox = new ObservableOutboxStore(new InMemoryOutboxStore());
+    const gateway = new FakeGateway();
+    const repo = new InMemoryGraphRepository();
+    const worker = new SyncWorker(repo, outbox, gateway);
+    const manage = new ManageNode(repo, outbox, new HlcClock('test-node', () => 1_700_000_000_000));
+    let changes = 0;
+    const stop = outbox.subscribe(() => changes++);
+
+    expect(await worker.hasPending(WORKSPACE)).toBe(false);
+    await manage.create({ workspaceId: WORKSPACE, ownerId: USER, type: NodeType.NOTE, title: 'local' });
+    expect(changes).toBe(1);
+    expect(await worker.hasPending(WORKSPACE)).toBe(true);
+    expect(await worker.hasPending('another-workspace')).toBe(false);
+
+    await worker.pushPending(WORKSPACE);
+    expect(changes).toBe(2); // marked as synced
+    expect(await worker.hasPending(WORKSPACE)).toBe(false);
+
+    stop();
+    await manage.create({ workspaceId: WORKSPACE, ownerId: USER, type: NodeType.NOTE, title: 'again' });
+    expect(changes).toBe(2);
+  });
+});
+
+describe('one Sync sends the whole outbox', () => {
+  it('pushAllPending drains more than one batch', async () => {
+    const outbox = new InMemoryOutboxStore();
+    const gateway = new FakeGateway();
+    const repo = new InMemoryGraphRepository();
+    const worker = new SyncWorker(repo, outbox, gateway);
+    const manage = new ManageNode(repo, outbox, new HlcClock('test-node', () => 1_700_000_000_000));
+    for (let i = 0; i < 205; i++) await manage.create({ workspaceId: WORKSPACE, ownerId: USER, type: NodeType.NOTE, title: `n${i}` });
+    await worker.pushAllPending(WORKSPACE);
+    expect(gateway.pushed.map((r) => r.nodes.length)).toEqual([200, 5]);
+    expect(await worker.hasPending(WORKSPACE)).toBe(false);
   });
 });

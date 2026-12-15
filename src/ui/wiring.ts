@@ -1,7 +1,6 @@
-import { createLayoutStrategies } from '../domain/strategy/layoutStrategies';
+import { createCloudArrangements, createLayoutStrategies } from '../domain/strategy/layoutStrategies';
 import { HlcClock } from '../domain/service/HlcClock';
 import { IGraphRepository } from '../domain/port/IGraphRepository';
-import { IOutboxStore } from '../domain/port/IOutboxStore';
 import { AuthService } from '../application/auth/AuthService';
 import { MorphLayout } from '../application/usecase/MorphLayout';
 import { ManageNode } from '../application/usecase/ManageNode';
@@ -12,6 +11,7 @@ import { HttpAuthGateway } from '../infra/http/HttpAuthGateway';
 import { HttpSyncGateway } from '../infra/http/HttpSyncGateway';
 import { InMemoryGraphRepository } from '../infra/persistence/InMemoryGraphRepository';
 import { InMemoryOutboxStore } from '../infra/persistence/InMemoryOutboxStore';
+import { ObservableOutboxStore } from '../infra/persistence/ObservableOutboxStore';
 import { DevSessionStore } from '../infra/persistence/DevSessionStore';
 import { InMemorySessionStore } from '../infra/persistence/InMemorySessionStore';
 import { IS_DEMO } from './appMode';
@@ -26,9 +26,9 @@ const isTauriRuntime =
 const repository: IGraphRepository = isTauriRuntime
   ? new TauriGraphRepository()
   : new InMemoryGraphRepository();
-const outbox: IOutboxStore = isTauriRuntime
-  ? new TauriOutboxStore()
-  : new InMemoryOutboxStore();
+const outbox = new ObservableOutboxStore(
+  isTauriRuntime ? new TauriOutboxStore() : new InMemoryOutboxStore(),
+);
 
 const hlc = new HlcClock('desktop-1');
 
@@ -50,9 +50,11 @@ const sessionStore =
 auth = new AuthService(new HttpAuthGateway(api), sessionStore);
 
 export const authService = auth;
-export const morphLayout = new MorphLayout(createLayoutStrategies());
+export const morphLayout = new MorphLayout(createLayoutStrategies(), createCloudArrangements());
 export const manageNode = new ManageNode(repository, outbox, hlc);
 export const graphRepository = repository;
 export const seedRootSpaces = new SeedRootSpaces(repository, manageNode);
 export const syncWorker = new SyncWorker(repository, outbox, new HttpSyncGateway(api));
 export const isTauri = isTauriRuntime;
+/** Called after every change of the local outbox (the Sync button shows only with changes to send). */
+export const onOutboxChange = (listener: () => void): (() => void) => outbox.subscribe(listener);

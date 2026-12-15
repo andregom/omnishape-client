@@ -14,6 +14,11 @@ describe('synced preferences (#9)', () => {
     );
     expect(prefs).toEqual({ homeBackdrop: 'none', motion: false, completionMode: 'simple' });
     expect(readPreferences(node({ homeBackdrop: 'none' }))).toEqual({}); // not a preferences node
+    expect(readPreferences(node({ system: 'preferences', homeBackdrop: 'solar', cloudArrangement: 'orbits' }))).toEqual({
+      homeBackdrop: 'solar',
+      cloudArrangement: 'orbits',
+    });
+    expect(readPreferences(node({ system: 'preferences', cloudArrangement: 'spiral' }))).toEqual({});
   });
   it('same id on every device of a user; system nodes never shown', () => {
     expect(preferencesNodeId('w', 'o')).toBe(preferencesNodeId('w', 'o'));

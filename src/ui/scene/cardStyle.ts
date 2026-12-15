@@ -88,6 +88,52 @@ export const MOTION = {
   emergeSeconds: 3,
 } as const;
 
+/**
+ * "Solar system" backdrop (components/SolarSystem): a sun at the centre and far planets. It must
+ * never compete with the cards: small, desaturated, dim, round (the cards are square glass),
+ * the planets in the back space (behind every card, bent by the lens), the motion very slow.
+ */
+export const SOLAR = {
+  /** Radius of the sun at the centre (before the space's scale, like the singularity). */
+  sunRadius: 0.36,
+  /** Sun colour: a muted warm white, far from the cards' type colours. */
+  sunColour: '#e6cfa6',
+  /** Brightness of the sun's disc at its centre and at its rim (limb darkening: a ball, not a disc). */
+  sunCentre: 0.85,
+  sunRim: 0.35,
+  /** Size of the sun's faint corona (plane side) and its strength (0..1). */
+  coronaSize: 3.6,
+  coronaStrength: 0.55,
+  /** Planets: orbit radius (beyond the orbiting camera, in the back space), size, muted colour. */
+  planets: [
+    { orbit: 30, radius: 0.2, colour: '#8d96a6', phase: 0.4 },
+    { orbit: 35, radius: 0.3, colour: '#a39277', phase: 2.3 },
+    { orbit: 41, radius: 0.48, colour: '#73899a', phase: 4.1, ring: true },
+    { orbit: 47, radius: 0.4, colour: '#977f70', phase: 5.6 },
+    { orbit: 54, radius: 0.26, colour: '#7e978f', phase: 1.2 },
+  ],
+  /** Brightness of the lit side of a planet (0..1) and of its night side. */
+  planetLight: 0.55,
+  planetAmbient: 0.14,
+  /** Tilt of the planets' plane (radians about X, then Z): seen a little from above. */
+  eclipticTiltX: 0.32,
+  eclipticTiltZ: 0.1,
+  /** Angular speed of the innermost planet (rad/s); outer ones slower (Kepler, r^-1.5). */
+  orbitSpeed: 0.02,
+  /** Strength of the planetary ring (0..1). */
+  ringStrength: 0.14,
+  /** The stars of this backdrop are a little dimmer than the singularity's. */
+  starOpacity: 0.6,
+} as const;
+
+/** Faint circles along the orbits when the cloud is arranged in orbits (scene/OrbitGuides). */
+export const ORBIT_GUIDE = {
+  colour: '#8796b8',
+  opacity: 0.16,
+  /** Segments of each circle. */
+  segments: 128,
+} as const;
+
 /** Names of the cards. */
 export const LABEL = {
   fontSize: 0.24,
