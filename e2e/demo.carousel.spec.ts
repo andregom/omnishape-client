@@ -56,106 +56,147 @@ async function draw(page: Page, input: Input, el: Locator, points: readonly [num
   await touch('touchEnd', []);
 }
 
+/** Press the part of a side card that shows (it is cut off at the edge of the scene, by design). */
+async function pressSideCard(page: Page, input: Input, card: Locator) {
+  const b = (await card.boundingBox())!;
+  const area = (await page.locator('main').boundingBox())!;
+  const x0 = Math.max(b.x, area.x);
+  const x1 = Math.min(b.x + b.width, area.x + area.width);
+  await press(page, input, (x0 + x1) / 2, b.y + b.height / 2);
+}
+
 async function openAtFront(page: Page, input: Input) {
   await page.goto('/');
   const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
   await expect(nodes).toHaveCount(15, { timeout: 20_000 });
   await page.waitForTimeout(2500); // cards glide out of the singularity
-  const titles = await nodes.allTextContents();
   await press(page, input, ...(await cardPoint(page)));
   const panel = page.getByRole('complementary', { name: 'Node details' });
   const heading = panel.getByRole('heading', { level: 2 });
   await expect(heading).toBeVisible();
   await page.waitForTimeout(1500);
-  const first = (await heading.textContent())!;
-  const ring = page.getByRole('toolbar', { name: `Options for ${first}` });
+  const title = (await heading.textContent())!;
+  const ring = page.getByRole('toolbar', { name: `Options for ${title}` });
   await pressEl(page, input, ring.getByRole('button', { name: 'Details', exact: true }));
   await expect(panel).toHaveAttribute('data-forward', 'true');
   await page.waitForTimeout(1400); // the flip to the front
-  const at = (title: string, step: number) => titles[(titles.indexOf(title) + step + titles.length) % titles.length];
-  return { panel, heading, first, at };
+  return { panel, heading, title };
+}
+
+/**
+ * After a turn the sheet is AT REST: no transform of the carousel left on it (flat, facing the
+ * view) and centred in the stage. Catches a turn frozen half-way (bug 2026-12-16: the sheet
+ * tilted and off screen after the dots' arrows).
+ */
+async function expectAtRest(page: Page) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const centre = document.querySelector<HTMLElement>('.carousel-centre')!;
+          const sheet = document.querySelector<HTMLElement>('.detail-panel')!.getBoundingClientRect();
+          const stage = document.querySelector<HTMLElement>('.card-carousel')!.getBoundingClientRect();
+          return { transform: centre.style.transform, off: Math.round(Math.abs(sheet.x + sheet.width / 2 - (stage.x + stage.width / 2))) };
+        }),
+      { timeout: 4000 },
+    )
+    .toEqual({ transform: '', off: 0 });
 }
 
 for (const input of INPUTS) {
   test.describe(`${input}`, () => {
     test.use({ viewport: { width: 1100, height: 760 }, hasTouch: input === 'touch' });
 
-    test(`${input}: the carousel moves by button, side card, swipe and keys; a drag is never a click`, async ({ page }) => {
+    test(`${input}: the node's panels turn by button, side card, dot, swipe and keys; a drag is never a click`, async ({ page }) => {
       test.setTimeout(150_000);
-      const { panel, heading, first, at } = await openAtFront(page, input);
-      const nav = page.getByRole('navigation', { name: 'Cards in this space' });
+      const { panel, heading, title } = await openAtFront(page, input);
+      const nav = page.getByRole('navigation', { name: 'Panels of this node' });
       await expect(nav).toBeVisible();
-      await expect(page.getByRole('button', { name: `Next card: ${at(first, 1)}` })).toBeVisible();
-      await expect(page.getByRole('button', { name: `Previous card: ${at(first, -1)}` })).toBeVisible();
+      await expect(panel).toHaveAttribute('data-panel', 'details');
+      const handCard = page.getByRole('button', { name: 'Show Handwritten notes' });
+      await expect(handCard).toBeVisible();
       await shot(page, `${input}-1-carousel`);
 
+      // an edit not saved yet survives a trip to another panel
+      const titleField = panel.getByLabel('Title');
+      await titleField.fill(`${title} (draft)`);
+
       // the visible twin of the gesture: ›
-      await pressEl(page, input, nav.getByRole('button', { name: 'Next card', exact: true }));
+      await pressEl(page, input, nav.getByRole('button', { name: 'Next panel' }));
       if (input === 'mouse') {
         await page.waitForTimeout(140);
         await shot(page, `${input}-2-turning`);
       }
-      await expect(heading).toHaveText(at(first, 1));
-      await expect(panel).toHaveAttribute('data-forward', 'true'); // still at the front
-      await page.waitForTimeout(900);
+      await expect(panel).toHaveAttribute('data-panel', 'handwriting');
+      await expect(panel.getByRole('img', { name: /^Drawing area/ })).toBeVisible();
+      await expect(heading).toHaveText(title); // the same node: only its panel changed
+      await expectAtRest(page);
+      await shot(page, `${input}-2b-handwriting-panel`);
 
-      // tap / click the card on the left: back to the first one
-      await pressEl(page, input, page.getByRole('button', { name: `Previous card: ${first}` }));
-      await expect(heading).toHaveText(first);
-      await page.waitForTimeout(900);
+      // the side card on the left: back to the information, the draft still there
+      await pressSideCard(page, input, page.getByRole('button', { name: 'Show Information' }));
+      await expect(panel).toHaveAttribute('data-panel', 'details');
+      await expectAtRest(page);
+      await expect(titleField).toHaveValue(`${title} (draft)`);
+      await titleField.fill(title);
 
-      // swipe the sheet to the left: the next card comes in
+      // the named dot of a panel
+      await pressEl(page, input, nav.getByRole('button', { name: 'Handwritten notes' }));
+      await expect(panel).toHaveAttribute('data-panel', 'handwriting');
+      await expectAtRest(page);
+      await pressEl(page, input, nav.getByRole('button', { name: 'Information' }));
+      await expectAtRest(page);
+
+      // swipe the sheet to the left: the next panel comes in
       const hb = (await heading.boundingBox())!;
       await drag(page, input, hb.x + hb.width / 2, hb.y + hb.height / 2, -260, {
         hold: async () => shot(page, `${input}-3-mid-swipe`),
       });
-      await expect(heading).toHaveText(at(first, 1));
-      await page.waitForTimeout(900);
+      await expect(panel).toHaveAttribute('data-panel', 'handwriting');
+      await expectAtRest(page);
+      await drag(page, input, hb.x + hb.width / 2, hb.y + hb.height / 2, 260);
+      await expect(panel).toHaveAttribute('data-panel', 'details');
+      await expectAtRest(page);
 
-      // drag ≠ click: dragging the RIGHT card to the right goes to the PREVIOUS card (it never
-      // opens the card under the press)
-      const right = page.getByRole('button', { name: `Next card: ${at(first, 2)}` });
-      const rb = (await right.boundingBox())!;
-      const sx = Math.min(rb.x + rb.width / 2, 1100 - 60);
-      await drag(page, input, sx, rb.y + rb.height / 2, 200);
-      await expect(heading).toHaveText(first);
-      await page.waitForTimeout(900);
+      // drag ≠ click: dragging the side card away (past the end) springs back, and never opens it
+      const rb = (await handCard.boundingBox())!;
+      await drag(page, input, Math.min(rb.x + 60, 1100 - 60), rb.y + rb.height / 2, 200);
+      await expectAtRest(page);
+      await expect(panel).toHaveAttribute('data-panel', 'details');
 
-      // a press that barely moves is still a click... on the sheet it does nothing
+      // a press that barely moves is a click: on the sheet it does nothing
       await drag(page, input, hb.x + hb.width / 2, hb.y + hb.height / 2, 3);
-      await page.waitForTimeout(600);
-      await expect(heading).toHaveText(first);
+      await page.waitForTimeout(500);
+      await expect(panel).toHaveAttribute('data-panel', 'details');
 
-      // keys: → and ← (outside text fields)
-      await nav.getByRole('button', { name: 'Next card', exact: true }).focus();
+      // keys: → and ← (outside text fields), stopping at the ends
+      await nav.getByRole('button', { name: 'Next panel' }).focus();
       await page.keyboard.press('ArrowRight');
-      await expect(heading).toHaveText(at(first, 1));
+      await expect(panel).toHaveAttribute('data-panel', 'handwriting');
+      await page.keyboard.press('ArrowRight'); // the last panel: nowhere further
+      await expectAtRest(page);
+      await expect(panel).toHaveAttribute('data-panel', 'handwriting');
       await page.keyboard.press('ArrowLeft');
-      await expect(heading).toHaveText(first);
+      await expect(panel).toHaveAttribute('data-panel', 'details');
       // ...but inside the title field the arrows move the caret
-      await panel.getByLabel('Title').focus();
-      await page.keyboard.press('ArrowLeft');
-      await expect(heading).toHaveText(first);
+      await titleField.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(panel).toHaveAttribute('data-panel', 'details');
 
-      // send back: the ring goes away, the sheet returns to the side
+      // send back: the row goes away, the sheet returns to the side showing the information
+      await pressEl(page, input, nav.getByRole('button', { name: 'Next panel' }));
+      await expect(panel).toHaveAttribute('data-panel', 'handwriting');
       await pressEl(page, input, panel.getByRole('button', { name: 'Send panel back' }));
       await expect(nav).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^Next card: / })).toHaveCount(0);
+      await expect(panel).toHaveAttribute('data-panel', 'details');
     });
 
-    test(`${input}: handwriting note — draw, undo, clear, save; its own page shows the ink`, async ({ page }) => {
+    test(`${input}: handwritten notes — draw, undo, clear, saved by themselves; the node page shows the ink`, async ({ page }) => {
       test.setTimeout(150_000);
-      await page.goto('/');
-      const nodes = page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem');
-      await expect(nodes).toHaveCount(15, { timeout: 20_000 });
-      await pressEl(page, input, page.getByRole('button', { name: '+ Node' }));
-      const form = page.getByRole('complementary', { name: 'New node' });
-      await pressEl(page, input, form.getByText('Note', { exact: true }));
-      await pressEl(page, input, form.getByText('Handwriting', { exact: true }));
-      await form.getByLabel('Title').fill('Sketch');
-      await page.waitForTimeout(1200);
-      const pad = form.getByRole('img', { name: /^Drawing area/ });
-      await pad.scrollIntoViewIfNeeded();
+      const { panel, title } = await openAtFront(page, input);
+      await pressEl(page, input, page.getByRole('navigation', { name: 'Panels of this node' }).getByRole('button', { name: 'Next panel' }));
+      await expectAtRest(page);
+      const pad = panel.getByRole('img', { name: /^Drawing area/ });
       await expect(pad).toHaveAccessibleName('Drawing area, 0 strokes');
 
       // an "S" and a line; Undo takes the line back; Clear and Undo bring both back
@@ -172,40 +213,39 @@ for (const input of INPUTS) {
         [0.85, 0.9],
       ]);
       await expect(pad).toHaveAccessibleName('Drawing area, 2 strokes');
+      await expectAtRest(page); // drawing never turned the carousel
       await shot(page, `${input}-4-drawing`);
-      await pressEl(page, input, form.getByRole('button', { name: /Undo/ }));
+      await pressEl(page, input, panel.getByRole('button', { name: /Undo/ }));
       await expect(pad).toHaveAccessibleName('Drawing area, 1 strokes');
-      await pressEl(page, input, form.getByRole('button', { name: 'Clear' }));
+      await pressEl(page, input, panel.getByRole('button', { name: 'Clear' }));
       await expect(pad).toHaveAccessibleName('Drawing area, 0 strokes');
-      await pressEl(page, input, form.getByRole('button', { name: /Undo/ }));
+      await pressEl(page, input, panel.getByRole('button', { name: /Undo/ }));
       await expect(pad).toHaveAccessibleName('Drawing area, 1 strokes');
-      // drawing never scrolled the sheet nor turned anything
-      await pressEl(page, input, form.getByRole('button', { name: 'Create' }));
-      await expect(nodes).toHaveCount(16);
+      await expect(panel.getByText('Saved')).toBeVisible(); // no Save button: saved as you draw
 
-      // the ink was saved in the node (metadata.ink, ADR-006) and comes back in its sheet
+      // saved in the node (metadata.ink, ADR-006)
+      // (by the selected node, not by title: the demo has two "TASK demo")
       const saved = await page.evaluate(async () => {
         const { useGraphStore } = await import('/src/ui/store/graphStore.ts');
-        const n = useGraphStore.getState().nodes.find((x: { title: string }) => x.title === 'Sketch')!;
+        const st = useGraphStore.getState();
+        const n = st.nodes.find((x: { id: string }) => x.id === st.selectedId)!;
         return n.metadata.ink as { v: number; s: { d: string }[] };
       });
       expect(saved.v).toBe(1);
       expect(saved.s).toHaveLength(1);
       expect(saved.s[0].d.split(' ').length).toBeGreaterThan(5);
 
-      await page.evaluate(async () => {
-        const { useGraphStore } = await import('/src/ui/store/graphStore.ts');
-        const st = useGraphStore.getState();
-        st.browseNode(st.nodes.find((x: { title: string }) => x.title === 'Sketch')!.id);
-      });
-      const panel = page.getByRole('complementary', { name: 'Node details' });
-      await expect(panel.getByRole('img', { name: 'Drawing area, 1 strokes' })).toBeVisible();
+      // back on the information, the side card shows the ink
+      await pressSideCard(page, input, page.getByRole('button', { name: 'Show Information' }));
+      await expect(page.getByRole('button', { name: 'Show Handwritten notes' }).getByRole('img', { name: `Handwriting of ${title}` })).toBeVisible();
+      await expectAtRest(page);
+      await shot(page, `${input}-4b-ink-side-card`);
 
       // its own page: a route (#/node/<id>) that shows the ink; Back returns to the space
       await pressEl(page, input, panel.getByRole('button', { name: 'Open page' }));
       const nodePage = page.getByRole('region', { name: 'Node page' });
-      await expect(nodePage.getByRole('heading', { name: 'Sketch' })).toBeVisible();
-      await expect(nodePage.getByRole('img', { name: 'Handwriting of Sketch' })).toBeVisible();
+      await expect(nodePage.getByRole('heading', { name: title })).toBeVisible();
+      await expect(nodePage.getByRole('img', { name: `Handwriting of ${title}` })).toBeVisible();
       expect(new URL(page.url()).hash).toMatch(/^#\/node\//);
       await page.waitForTimeout(500);
       await shot(page, `${input}-5-node-page`);
@@ -222,15 +262,16 @@ for (const input of INPUTS) {
   });
 }
 
-// visual review only (SHOTS=<dir>): the carousel on a phone, where the neighbours peek in
+// visual review only (SHOTS=<dir>): the carousel on a phone, where the side cards peek in
 test('phone: carousel shots', async ({ page }) => {
   test.skip(!SHOTS, 'screenshots only');
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
-  const { at, first } = await openAtFront(page, 'mouse');
+  await openAtFront(page, 'mouse');
   await shot(page, 'phone-1-carousel');
-  await page.getByRole('button', { name: 'Next card', exact: true }).click();
+  await page.getByRole('button', { name: 'Next panel' }).click();
   await page.waitForTimeout(160);
   await shot(page, 'phone-2-turning');
-  await expect(page.getByRole('complementary', { name: 'Node details' }).getByRole('heading', { level: 2 })).toHaveText(at(first, 1));
+  await expectAtRest(page);
+  await shot(page, 'phone-3-handwriting');
 });

@@ -443,12 +443,10 @@
     "disable": "Desabilitar"
   },
   "carousel": {
-    "nav": "Cards deste espaço",
-    "previous": "Card anterior",
-    "next": "Próximo card",
-    "previousCard": "Card anterior: {{title}}",
-    "nextCard": "Próximo card: {{title}}",
-    "position": "{{index}} de {{total}}"
+    "nav": "Painéis deste nó",
+    "previous": "Painel anterior",
+    "next": "Próximo painel",
+    "show": "Mostrar {{panel}}"
   },
   "page": {
     "open": "Abrir página",
@@ -460,7 +458,6 @@
     "empty": "Nada escrito ainda."
   },
   "ink": {
-    "title": "Escrita à mão",
     "area": "Área de desenho, {{count}} traços",
     "tools": "Caneta",
     "colors": {
@@ -474,5 +471,24 @@
     "undo": "Desfazer",
     "clear": "Limpar",
     "preview": "Escrita à mão de {{title}}"
+  },
+  "panel": {
+    "saving": "Salvando…",
+    "details": {
+      "title": "Informações"
+    },
+    "handwriting": {
+      "title": "Notas à mão",
+      "hint": "Caneta, dedo ou mouse. Salvo enquanto você desenha.",
+      "empty": "Nenhuma nota à mão ainda."
+    },
+    "recordings": {
+      "title": "Gravações",
+      "soon": "Gravações de áudio ligadas a este nó (em breve)."
+    },
+    "agentChat": {
+      "title": "Chat com agentes",
+      "soon": "Conversas com agentes sobre este nó (em breve)."
+    }
   }
 }

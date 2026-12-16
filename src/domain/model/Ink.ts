@@ -172,3 +172,14 @@ export function inkUndo(h: InkHistory): InkHistory {
   if (h.past.length === 0) return h;
   return { strokes: h.past[h.past.length - 1], past: h.past.slice(0, -1) };
 }
+
+/**
+ * The node's metadata with these strokes as its ink (ADR-006): `ink` set, or removed when there
+ * are none. Every other key is kept as is.
+ */
+export function withInk(metadata: Readonly<Record<string, unknown>>, strokes: readonly InkStroke[]): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...metadata };
+  if (strokes.length) next.ink = encodeInk(strokes);
+  else delete next.ink;
+  return next;
+}

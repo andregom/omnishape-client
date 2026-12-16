@@ -1,53 +1,41 @@
 /**
- * The card carousel of the details sheet (spec visual-language §4.1): the selected node in the
- * middle, its neighbours cut off at the screen edges, turned a little in perspective.
+ * The content carousel of the details sheet at the front (spec visual-language §4): the node's
+ * content panels (ui/panel/contentPanels.ts) as cards in a row, the current one in the middle,
+ * its neighbours cut off at the screen edges, turned a little in perspective.
  *
- * ORDER: the content of the current space, in the order the scene and its accessible list use
- * (`visibleNodes`). Chosen over "related nodes" because the space is what the person is looking
- * at: every card in the carousel is a card on the screen behind it, the ring is never empty
- * when there are two cards, and walking it walks the scene (the camera follows each selection).
- * Relations are often few or none; they stay one tap away in the sheet's Relations section.
+ * A row, not a ring: the panels have an order (information first) and few of them, so the ends
+ * are ends. Moving between NODES belongs to the list views, not here.
  *
  * Pure: no DOM, no React. The carousel component feeds it ids, positions and pointer travel.
  */
 
-/** One card in the ring: its node and its slot (0 = centre, −1 left, +1 right, ±2 entering). */
+/** One card of the row: its panel and its slot (0 = centre, −1 left, +1 right, ±2 entering). */
 export interface CarouselSlot {
   readonly id: string;
   readonly slot: number;
 }
 
-/**
- * The cards to draw around `selectedId`, up to `radius` slots each side. A node appears once,
- * at its nearest slot (right wins a tie): with two cards the other one sits only on the right.
- * Empty when the selection is not in the ring; a ring of one is just the centre.
- */
-export function carouselWindow(ids: readonly string[], selectedId: string, radius = 2): CarouselSlot[] {
-  const n = ids.length;
-  const at = ids.indexOf(selectedId);
+/** The cards to draw around `currentId`, up to `radius` slots each side. Empty when it is not in the row. */
+export function carouselWindow(ids: readonly string[], currentId: string, radius = 2): CarouselSlot[] {
+  const at = ids.indexOf(currentId);
   if (at < 0) return [];
-  const seen = new Set<string>();
-  const out: CarouselSlot[] = [];
-  const order = [0];
-  for (let s = 1; s <= radius; s++) order.push(s, -s);
-  for (const slot of order) {
-    const id = ids[(((at + slot) % n) + n) % n];
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id, slot });
+  const out: CarouselSlot[] = [{ id: currentId, slot: 0 }];
+  for (let s = 1; s <= radius; s++) {
+    if (at + s < ids.length) out.push({ id: ids[at + s], slot: s });
+    if (at - s >= 0) out.push({ id: ids[at - s], slot: -s });
   }
   return out;
 }
 
-/** The node `step` places away in the ring (wraps around), or null when there is nowhere to go. */
-export function carouselStep(ids: readonly string[], selectedId: string, step: number): string | null {
-  const n = ids.length;
-  const at = ids.indexOf(selectedId);
-  if (at < 0 || n < 2 || step === 0) return null;
-  return ids[(((at + step) % n) + n) % n];
+/** The panel `step` places away, or null past either end (or when there is nowhere to go). */
+export function carouselStep(ids: readonly string[], currentId: string, step: number): string | null {
+  const at = ids.indexOf(currentId);
+  const to = at + step;
+  if (at < 0 || step === 0 || to < 0 || to >= ids.length) return null;
+  return ids[to];
 }
 
-/** Tuning of the ring (named here, never loose in the component; AGENTS.md §3). */
+/** Tuning of the row (named here, never loose in the component; AGENTS.md §3). */
 export const CAROUSEL = {
   /** Distance between slot centres, in sheet widths, when there is room (see carouselPitch). */
   pitch: 1.06,

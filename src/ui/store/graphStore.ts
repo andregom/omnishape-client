@@ -183,11 +183,6 @@ interface GraphState {
   syncNow(): Promise<void>;
   /** Selects a node (opens its panel) and brings it in front of the camera. */
   selectNode(id: string | null): void;
-  /**
-   * The card carousel of the sheet at the front (ui/panel/carousel.ts): selects a neighbour and
-   * keeps the sheet at the front; the camera follows the selection like any other.
-   */
-  browseNode(id: string): void;
   /** The node's own page (route `#/node/<id>`, ui/route.ts); null = the space. */
   pageNodeId: string | null;
   openNodePage(id: string): void;
@@ -490,17 +485,6 @@ export const useGraphStore = create<GraphState>((set, get) => {
       if (typeof localStorage !== 'undefined') localStorage.setItem(BACKDROP_KEY, kind);
       set({ homeBackdrop: kind });
       void savePreferences();
-    },
-    browseNode(id) {
-      set((s) => ({
-        selectedId: id,
-        selectedEdgeKey: null,
-        panelForward: true,
-        creating: false,
-        createDraft: null,
-        focusId: id,
-        focusRequest: s.focusRequest + 1,
-      }));
     },
     pageNodeId: null,
     openNodePage(id) {

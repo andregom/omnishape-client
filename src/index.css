@@ -302,7 +302,7 @@ body {
   }
 }
 
-/* Card carousel of the sheet at the front (spec visual-language §4.1, ui/panel/carousel.ts):
+/* Content carousel of the sheet at the front (spec visual-language §4, ui/panel/carousel.ts):
    every slot is a full-size layer whose transform (written by CardCarousel, one list of functions
    for every pose) turns it about the centre of the sheet. The layers let the scene through; only
    the cards take pointers. */
@@ -337,10 +337,6 @@ body {
 .card-carousel[data-active] .detail-panel[data-forward='true'],
 .carousel-card {
   bottom: calc(var(--panel-margin) + 3.25rem);
-}
-/* arriving by the ring's turn, the sheet does not also flip */
-.detail-panel[data-arrive='carousel'] {
-  animation: none;
 }
 /* a side card: the same milky glass as the sheet at the side, with a rim that catches the light
    as the card turns (--glint: −1 left … 0 centre … 1 right, written with the pose) */
@@ -458,23 +454,40 @@ body {
   color: white;
   outline: none;
 }
+.carousel-arrow[aria-disabled='true'] {
+  opacity: 0.3;
+}
+/* a dot per panel, a 44px target, the name shown for the current one */
+.carousel-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+}
+.carousel-tab:focus-visible {
+  outline: 1px solid rgba(148, 163, 184, 0.6);
+}
+.carousel-tab-label {
+  display: none;
+  font-size: 11px;
+  color: rgb(226 232 240);
+  white-space: nowrap;
+}
+.carousel-tab[aria-current] .carousel-tab-label {
+  display: inline;
+}
+.carousel-tab[aria-current] .carousel-dot {
+  width: 18px;
+  background: var(--tint, rgb(226 232 240));
+}
 .carousel-dot {
   width: 6px;
   height: 6px;
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.45);
   transition: width 0.3s ease, background-color 0.3s ease;
-}
-.carousel-dot[data-current] {
-  width: 18px;
-  background: rgb(226 232 240);
-}
-.carousel-count {
-  min-width: 3.5rem;
-  text-align: center;
-  font-size: 11px;
-  color: rgb(148 163 184);
-  font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
   .carousel-card,

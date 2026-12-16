@@ -32,9 +32,9 @@ import { canChangeType, childCount, descendantsOf, effectivePresets, isDefaultSp
 import { autoIconOf, ICON_TYPE, iconChoices, NODE_ICON_PATHS, TYPE_COLORS } from '../nodeIcons';
 import { CreateDraft, useGraphStore } from '../store/graphStore';
 import { NO_SHEET, nextSheetMemory, sheetStateOf } from '../panel/sheetState';
-import { decodeInk, encodeInk, type InkStroke } from '../../domain/model/Ink';
-import { HandwritingPad } from './HandwritingPad';
-import { CardCarousel } from './CardCarousel';
+import { CardCarousel, type CarouselItem } from './CardCarousel';
+import { HOME_PANEL, panelsFor, type ContentPanelId } from '../panel/contentPanels';
+import { PANEL_VIEWS } from './contentPanelViews';
 
 /** Same palette as the 3D icons (GraphCanvas TYPE_COLORS). */
 const TYPE_DOT: Record<NodeType, string> = {
@@ -483,8 +483,6 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
     return node && typeof own === 'string' && ICON_TYPE[own] === node.type ? own : null;
   });
   const [content, setContent] = useState(node?.contentMarkdown ?? '');
-  /** Handwriting ink (ADR-006): kept in metadata.ink, edited by the pad. */
-  const [ink, setInk] = useState<readonly InkStroke[]>(() => decodeInk(node?.metadata.ink));
   // a new node from a preset starts "now" too (event start), highlighted like a type pick
   const [initial] = useState(() => {
     if (node) return { values: toFormValues(node.type, node.metadata), filled: [] as string[] };
@@ -519,7 +517,6 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const handwriting = type === NodeType.NOTE && kind === 'handwriting';
   const errorText = (key: string) => (errors[key] ? t(`fieldError.${errors[key]}`) : undefined);
   const touch = () => setSaved(false);
 
@@ -554,11 +551,7 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
     const metadata: Record<string, unknown> = { ...result.value.metadata };
     if (icon) metadata.icon = icon;
     else if (node) delete metadata.icon; // "Auto" on an existing node: the scope decides again
-    // the ink belongs to a handwriting note; changing the kind keeps it (switching back restores it)
-    if (handwriting) {
-      if (ink.length) metadata.ink = encodeInk(ink);
-      else delete metadata.ink;
-    }
+
     const changes = { ...result.value, metadata };
     setSaving(true);
     try {
@@ -764,19 +757,6 @@ function NodeForm({ node, draft }: { node: GraphNode | null; draft: CreateDraft 
                 </Field>
               );
             })}
-          </div>
-        )}
-
-        {handwriting && (
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] uppercase tracking-wide text-slate-500">{t('ink.title')}</span>
-            <HandwritingPad
-              value={ink}
-              onChange={(next) => {
-                setInk(next);
-                touch();
-              }}
-            />
           </div>
         )}
 
@@ -1174,8 +1154,8 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
   const forward = useGraphStore((s) => s.panelForward);
   const bringPanelForward = useGraphStore((s) => s.bringPanelForward);
   const openNodePage = useGraphStore((s) => s.openNodePage);
-  /** The node the carousel last moved to: its sheet arrives by the ring's turn, not the flip. */
-  const [browsed, setBrowsed] = useState<string | null>(null);
+  /** The content panel shown in the sheet (ui/panel/contentPanels.ts), per node: a new node opens on the first. */
+  const [shown, setShown] = useState<{ nodeId: string | null; panel: ContentPanelId }>({ nodeId: null, panel: HOME_PANEL });
 
   const node = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId]);
   // side / front / back-after-front, remembered for this showing only (ui/panel/sheetState.ts)
@@ -1188,7 +1168,23 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
     [nodes, currentSpaceId, t],
   );
 
+  const panelIds = useMemo(() => (node ? panelsFor(node) : [HOME_PANEL]), [node]);
+  const items = useMemo<CarouselItem[]>(
+    () =>
+      node
+        ? panelIds.map((id) => {
+            const { Preview } = PANEL_VIEWS[id];
+            return { id, label: t(`panel.${id}.title`), preview: <Preview node={node} /> };
+          })
+        : [],
+    [node, panelIds, t],
+  );
+
   if (!node && !creating) return null;
+  // at the side the sheet shows the information; the other panels are reached at the front
+  const panel: ContentPanelId =
+    forward && node && shown.nodeId === node.id && panelIds.includes(shown.panel) ? shown.panel : HOME_PANEL;
+  const PanelFull = panel === HOME_PANEL ? undefined : PANEL_VIEWS[panel].Full;
   const heading = node
     ? node.title
     : createDraft?.label
@@ -1196,8 +1192,13 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
       : t('detail.newTitle');
 
   return (
-    // at the front, the sheet is the centre of a card carousel of the space (spec §4.1)
-    <CardCarousel node={node} active={forward && !!node} onBrowse={setBrowsed}>
+    // at the front, the sheet is the centre of a carousel of the node's content panels (spec §4)
+    <CardCarousel
+      items={items}
+      currentId={panel}
+      active={forward && !!node}
+      onSelect={(id) => setShown({ nodeId: node?.id ?? null, panel: id as ContentPanelId })}
+    >
     {/* a fixed section of the screen, floating over the scene: recessed in depth when a node is just
         selected, coming to the front for Details/Edit or as soon as it is touched (spec §4) */}
     <aside
@@ -1205,7 +1206,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
       key={node?.id ?? 'new' /* a new node slides in again */}
       tabIndex={-1}
       data-forward={sheetState}
-      data-arrive={node && browsed === node.id && forward ? 'carousel' : undefined}
+      data-panel={panel}
       onPointerDownCapture={() => bringPanelForward(true)}
       onFocusCapture={() => bringPanelForward(true)}
       style={{ ['--tint' as string]: TYPE_COLORS[node?.type ?? ''] ?? '#38bdf8' }}
@@ -1261,11 +1262,15 @@ export const NodeDetailPanel = memo(function NodeDetailPanel() {
         </button>
       </div>
 
-      {node && isSpace(node) && <SpaceActions node={node} />}
-      <NodeForm key={node?.id ?? `new:${createDraft?.label ?? ''}:${createDraft?.type ?? ''}`} node={node} draft={node ? null : createDraft} />
-      {node && <NodeLinks node={node} />}
-      {node && <DeleteNode node={node} />}
-      {node && <DeveloperDetails node={node} />}
+      {node && PanelFull && <PanelFull node={node} />}
+      {/* the information panel stays mounted while another panel is shown: edits not yet saved survive */}
+      <div className={PanelFull ? 'hidden' : 'contents'}>
+        {node && isSpace(node) && <SpaceActions node={node} />}
+        <NodeForm key={node?.id ?? `new:${createDraft?.label ?? ''}:${createDraft?.type ?? ''}`} node={node} draft={node ? null : createDraft} />
+        {node && <NodeLinks node={node} />}
+        {node && <DeleteNode node={node} />}
+        {node && <DeveloperDetails node={node} />}
+      </div>
     </aside>
     </CardCarousel>
   );

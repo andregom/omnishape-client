@@ -443,12 +443,10 @@
     "disable": "Disable"
   },
   "carousel": {
-    "nav": "Cards in this space",
-    "previous": "Previous card",
-    "next": "Next card",
-    "previousCard": "Previous card: {{title}}",
-    "nextCard": "Next card: {{title}}",
-    "position": "{{index}} of {{total}}"
+    "nav": "Panels of this node",
+    "previous": "Previous panel",
+    "next": "Next panel",
+    "show": "Show {{panel}}"
   },
   "page": {
     "open": "Open page",
@@ -460,7 +458,6 @@
     "empty": "Nothing written yet."
   },
   "ink": {
-    "title": "Handwriting",
     "area": "Drawing area, {{count}} strokes",
     "tools": "Pen",
     "colors": {
@@ -474,5 +471,24 @@
     "undo": "Undo",
     "clear": "Clear",
     "preview": "Handwriting of {{title}}"
+  },
+  "panel": {
+    "saving": "Saving…",
+    "details": {
+      "title": "Information"
+    },
+    "handwriting": {
+      "title": "Handwritten notes",
+      "hint": "Pen, finger or mouse. Saved as you draw.",
+      "empty": "No handwritten notes yet."
+    },
+    "recordings": {
+      "title": "Recordings",
+      "soon": "Audio recordings attached to this node (coming soon)."
+    },
+    "agentChat": {
+      "title": "Agent chat",
+      "soon": "Chats with agents about this node (coming soon)."
+    }
   }
 }

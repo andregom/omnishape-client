@@ -25,7 +25,8 @@ export const NodePage = memo(function NodePage() {
 
   const node = useMemo(() => nodes.find((n) => n.id === id && !n.deleted) ?? null, [nodes, id]);
   const kind = node ? kindOf(node.type, node.metadata) : null;
-  const ink = useMemo(() => (node && kind === 'handwriting' ? decodeInk(node.metadata.ink) : []), [node, kind]);
+  // handwritten notes may be on any node (a content panel, ADR-006 I8)
+  const ink = useMemo(() => (node ? decodeInk(node.metadata.ink) : []), [node]);
   const fields = useMemo(() => {
     if (!node) return [];
     const values = toFormValues(node.type, node.metadata);

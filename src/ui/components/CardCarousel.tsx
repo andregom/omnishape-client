@@ -11,10 +11,6 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { GraphNode } from '../../domain/model/GraphNode';
-import { decodeInk } from '../../domain/model/Ink';
-import { kindOf, defaultKind } from '../../domain/model/NodeFields';
-import { TYPE_COLORS } from '../nodeIcons';
 import { prefersReducedMotion } from '../reducedMotion';
 import { asPointerKind, GestureArbiter } from '../scene/gestureArbiter';
 import {
@@ -22,105 +18,87 @@ import {
   carouselPitch,
   carouselStep,
   carouselWindow,
-  dotWindow,
   easeOutCubic,
   poseTransform,
   releaseStep,
   slotPose,
 } from '../panel/carousel';
-import { useGraphStore } from '../store/graphStore';
-import { InkView } from './HandwritingPad';
 
 /** Where a drag must not start: text editing, pickers and the handwriting pad keep their gestures. */
-const NO_SWIPE = 'input, textarea, select, [contenteditable="true"], [data-no-swipe]';
+const NO_SWIPE = 'input, textarea, select, [contenteditable="true"], [data-no-swipe], .carousel-nav';
 
 const isTextTarget = (t: EventTarget | null) =>
   t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable="true"]');
 
-/** A neighbour as a card of the carousel: what the node is, at a glance. */
-const NodePreview = memo(function NodePreview({ node }: { node: GraphNode }) {
-  const { t } = useTranslation();
-  const kind = kindOf(node.type, node.metadata);
-  const ink = useMemo(() => (kind === 'handwriting' ? decodeInk(node.metadata.ink) : []), [kind, node.metadata]);
-  const date = typeof node.metadata.startDate === 'string' ? node.metadata.startDate : null;
-  return (
-    <>
-      <span className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-slate-400">
-        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TYPE_COLORS[node.type] }} aria-hidden />
-        {t(`nodeType.${node.type}`)}
-        {kind !== defaultKind(node.type) && <span className="normal-case text-slate-500">· {t(`kind.${kind}`)}</span>}
-      </span>
-      <span className="mt-3 line-clamp-2 text-lg font-semibold leading-snug text-slate-50">{node.title}</span>
-      {date && <span className="mt-1 text-xs text-slate-400">{date}</span>}
-      {ink.length > 0 && (
-        <span className="mt-4 block">
-          <InkView strokes={ink} label={t('ink.preview', { title: node.title })} />
-        </span>
-      )}
-      {node.contentMarkdown && (
-        <span className="mt-4 line-clamp-6 whitespace-pre-line text-sm leading-relaxed text-slate-300">
-          {node.contentMarkdown}
-        </span>
-      )}
-    </>
-  );
-});
+/** One sheet width (px): the unit of the poses. Side cards have the front width, never animated. */
+const unitOf = (stage: HTMLElement | null) => stage?.querySelector<HTMLElement>('.carousel-card')?.offsetWidth || 544;
+/** Distance between two slots (px) on this stage. */
+const pitchPxOf = (stage: HTMLElement | null) => {
+  const w = unitOf(stage);
+  return carouselPitch(stage?.clientWidth ?? 0, w) * w;
+};
+
+/** A card of the row: the panel's name and what its side card shows. */
+export interface CarouselItem {
+  readonly id: string;
+  readonly label: string;
+  readonly preview: ReactNode;
+}
 
 /**
- * The details sheet at the front as a 3D card carousel (spec visual-language §4.1): the selected
- * node in the middle, its neighbours in the current space cut off at the screen edges, turned
- * a little in perspective (ring and order: ui/panel/carousel.ts).
+ * The details sheet at the front as a 3D carousel of the node's CONTENT PANELS (spec
+ * visual-language §4; panels listed in ui/panel/contentPanels.ts): the current panel is the sheet
+ * in the middle, the other panels are cards cut off at the screen edges, turned a little in
+ * perspective.
  *
- * Moving through it, every way leads to the same `go(step)`:
- *  - drag or swipe the sheet or a side card (mouse, pen, touch) — the gesture arbiter of the
- *    scene decides what a press is, with the scene's own thresholds (drag ≠ click);
- *  - tap or click a side card; the ‹ › buttons under the sheet (the gesture's visible twin);
+ * Moving along it, every way leads to the same `go(step)`:
+ *  - drag or swipe the sheet or a side card (mouse, pen, touch) — the scene's gesture arbiter
+ *    decides what a press is, with the scene's own thresholds (drag ≠ click);
+ *  - tap or click a side card; the ‹ › buttons and the named dots under the sheet (the
+ *    gesture's visible twin, §3.1);
  *  - ← → keys (outside text fields, which keep their arrows).
- * Selecting the neighbour is a normal selection (the camera glides to it behind the sheet);
- * the sheet stays at the front and the ring turns into place. Reduced motion: no turn, flat.
+ * Reduced motion: no turn and no depth, the same end result.
  *
  * The transforms are written straight to the slots (no React render per frame): one pose
  * function for every slot, continuous, so a drag and the turn that follows are one movement.
  */
 export const CardCarousel = memo(function CardCarousel({
-  node,
+  items,
+  currentId,
   active,
-  onBrowse,
+  onSelect,
   children,
 }: {
-  node: GraphNode | null;
-  /** The sheet is at the front showing a node: the ring is shown. */
+  items: readonly CarouselItem[];
+  currentId: string;
+  /** The sheet is at the front: the row is shown. */
   active: boolean;
-  /** Called with the node the carousel moves to, before it is selected. */
-  onBrowse(id: string): void;
+  onSelect(id: string): void;
+  /** The sheet: the current panel, interactive. */
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const visible = useGraphStore((s) => s.visibleNodes);
-  const browseNode = useGraphStore((s) => s.browseNode);
-  const ids = useMemo(() => visible.map((n) => n.id), [visible]);
-  const byId = useMemo(() => new Map(visible.map((n) => [n.id, n])), [visible]);
-  const on = active && !!node && ids.length > 1 && byId.has(node.id);
-  const slots = useMemo(() => (on && node ? carouselWindow(ids, node.id) : []), [on, ids, node]);
+  const ids = useMemo(() => items.map((i) => i.id), [items]);
+  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const on = active && ids.length > 1 && ids.includes(currentId);
+  const slots = useMemo(() => (on ? carouselWindow(ids, currentId) : []), [on, ids, currentId]);
   const flat = useMemo(prefersReducedMotion, []);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const centreRef = useRef<HTMLDivElement>(null);
   const slotEls = useRef(new Map<string, HTMLDivElement>());
-  /** Travel of the whole ring, in slots (+1 = everything one slot to the right). */
+  /** Travel of the whole row, in slots (+1 = everything one slot to the right). */
   const offset = useRef(0);
   const tween = useRef(0);
   const arbiter = useMemo(() => new GestureArbiter(), []);
-  const drag = useRef<{ id: number; x0: number; lastX: number; lastT: number; speed: number } | null>(null);
+  const drag = useRef<{ x0: number; lastX: number; lastT: number; speed: number } | null>(null);
   const swallowClick = useRef(false);
-  /** Focus was inside the sheet when it moved: the new sheet takes it. */
-  const pendingFocus = useRef(false);
+  /** Is there a panel on each side? Past an end the drag resists (and springs back). */
+  const ends = useRef({ prev: false, next: false });
+  ends.current = { prev: ids.indexOf(currentId) > 0, next: ids.indexOf(currentId) < ids.length - 1 };
 
-  /** One sheet width (px): the unit of the poses. The side cards have the front width, never animated. */
-  const unit = () => {
-    const card = stageRef.current?.querySelector<HTMLElement>('.carousel-card');
-    return card?.offsetWidth || stageRef.current?.querySelector<HTMLElement>('.detail-panel')?.offsetWidth || 544;
-  };
+  const unit = () => unitOf(stageRef.current);
+  const pitchPx = () => pitchPxOf(stageRef.current);
 
   const apply = useCallback(() => {
     const w = unit();
@@ -139,67 +117,65 @@ export const CardCarousel = memo(function CardCarousel({
     }
     const centre = centreRef.current;
     if (!centre) return;
-    // at rest the sheet is left exactly as it is without the carousel (no transform of ours)
-    if (off === 0 && !drag.current) {
+    // at rest the sheet is left exactly as it is without the carousel: flat, facing the view
+    if (off === 0) {
       centre.style.transform = '';
       centre.style.opacity = '';
       centre.style.zIndex = '20';
     } else place(centre, off);
   }, [slots, flat]);
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
 
+  /** Turns the row back to rest (offset 0). Always ends AT rest, even if a frame is skipped. */
   const turnHome = useCallback(() => {
     cancelAnimationFrame(tween.current);
     const from = offset.current;
     if (flat || from === 0) {
       offset.current = 0;
-      apply();
+      applyRef.current();
       return;
     }
     const ms = CAROUSEL.turnMs * Math.min(1.4, Math.max(0.45, Math.abs(from)));
     const t0 = performance.now();
     const step = (now: number) => {
       const k = Math.min(1, (now - t0) / ms);
-      offset.current = from * (1 - easeOutCubic(k));
-      apply();
+      offset.current = k >= 1 ? 0 : from * (1 - easeOutCubic(k));
+      applyRef.current();
       if (k < 1) tween.current = requestAnimationFrame(step);
     };
     tween.current = requestAnimationFrame(step);
-  }, [apply, flat]);
+  }, [flat]);
 
-  /** Moves `step` cards (+1 next, −1 previous), continuing from the ring's current travel. */
+  /** Moves `step` panels (+1 next, −1 previous), continuing from the row's current travel. */
   const go = useCallback(
     (step: number) => {
-      if (!node || !on) return;
-      const target = carouselStep(ids, node.id, step);
-      if (!target) return;
-      // focus inside the sheet goes with it (the sheet remounts for the new node)
-      const keepFocus = !!stageRef.current?.querySelector('.detail-panel')?.contains(document.activeElement);
+      const target = on ? carouselStep(ids, currentId, step) : null;
+      if (!target) {
+        turnHome(); // an end of the row: spring back
+        return;
+      }
       cancelAnimationFrame(tween.current);
       offset.current += step; // the new centre starts where it stood: one slot to that side
-      pendingFocus.current = keepFocus;
-      onBrowse(target);
-      browseNode(target);
+      onSelect(target);
     },
-    [node, on, ids, onBrowse, browseNode],
+    [on, ids, currentId, onSelect, turnHome],
   );
 
-  // every render: the slots stand where the ring is; a fresh centre turns into place
+  // every render: the slots stand where the row is; a fresh centre turns into place
   useLayoutEffect(() => {
     apply();
     if (offset.current !== 0 && !drag.current) turnHome();
-    if (pendingFocus.current) {
-      pendingFocus.current = false;
-      stageRef.current?.querySelector<HTMLElement>('.detail-panel')?.focus({ preventScroll: true });
-    }
   });
+  // (the tween is cancelled only on unmount: an effect that re-ran on every change used to
+  // cancel the turn that had just started, leaving the row frozen half-way — the card tilted
+  // and the sheet off screen, reported 2026-12-16)
+  useEffect(() => () => cancelAnimationFrame(tween.current), []);
   useEffect(() => {
-    const onResize = () => apply();
+    const onResize = () => applyRef.current();
     window.addEventListener('resize', onResize);
-    return () => {
-      window.removeEventListener('resize', onResize);
-      cancelAnimationFrame(tween.current);
-    };
-  }, [apply]);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   // leaving the carousel (sheet sent back, closed): nothing of ours stays on the sheet
   useEffect(() => {
     if (on) return;
@@ -207,8 +183,8 @@ export const CardCarousel = memo(function CardCarousel({
     offset.current = 0;
     drag.current = null;
     arbiter.reset();
-    apply();
-  }, [on, apply, arbiter]);
+    applyRef.current();
+  }, [on, arbiter]);
 
   // ---- drag / swipe: the scene's gesture arbiter decides click vs drag ----
   const endDrag = useRef<(e: PointerEvent | null) => void>(() => {});
@@ -239,14 +215,13 @@ export const CardCarousel = memo(function CardCarousel({
         window.getSelection()?.removeAllRanges();
       }
       const now = performance.now();
-      const dt = Math.max(1, now - d.lastT);
-      d.speed = 0.6 * d.speed + 0.4 * ((e.clientX - d.lastX) / dt);
+      d.speed = 0.6 * d.speed + 0.4 * ((e.clientX - d.lastX) / Math.max(1, now - d.lastT));
       d.lastX = e.clientX;
       d.lastT = now;
-      const w = unit();
-      const pitchPx = carouselPitch(stageRef.current?.clientWidth ?? 0, w) * w;
-      offset.current = Math.max(-1.25, Math.min(1.25, (e.clientX - d.x0) / pitchPx));
-      apply();
+      let travel = (e.clientX - d.x0) / pitchPxOf(stageRef.current);
+      if ((travel > 0 && !ends.current.prev) || (travel < 0 && !ends.current.next)) travel *= 0.3;
+      offset.current = Math.max(-1.25, Math.min(1.25, travel));
+      applyRef.current();
     };
     const up = (e: PointerEvent) => {
       arbiter.pointerUp(e.pointerId, asPointerKind(e.pointerType));
@@ -266,7 +241,7 @@ export const CardCarousel = memo(function CardCarousel({
       window.removeEventListener('pointercancel', up);
       window.removeEventListener('blur', lost);
     };
-  }, [arbiter, apply]);
+  }, [arbiter]);
 
   const onPointerDownCapture = (e: ReactPointerEvent) => {
     // a second finger turns a touch press into nothing (two fingers are never a swipe)
@@ -280,9 +255,7 @@ export const CardCarousel = memo(function CardCarousel({
     if (!on || (e.pointerType === 'mouse' && e.button !== 0)) return;
     if (e.target instanceof Element && e.target.closest(NO_SWIPE)) return;
     if (!arbiter.pressCard(e.pointerId, asPointerKind(e.pointerType), e.clientX, e.clientY)) return;
-    const w = unit();
-    const pitchPx = carouselPitch(stageRef.current?.clientWidth ?? 0, w) * w;
-    drag.current = { id: e.pointerId, x0: e.clientX - offset.current * pitchPx, lastX: e.clientX, lastT: performance.now(), speed: 0 };
+    drag.current = { x0: e.clientX - offset.current * pitchPx(), lastX: e.clientX, lastT: performance.now(), speed: 0 };
   };
   const onClickCapture = (e: ReactMouseEvent) => {
     if (!swallowClick.current) return;
@@ -298,9 +271,7 @@ export const CardCarousel = memo(function CardCarousel({
     }
   };
 
-  const index = on && node ? ids.indexOf(node.id) : -1;
-  const dots = on ? dotWindow(ids.length, index) : [];
-
+  const index = ids.indexOf(currentId);
   return (
     <div
       ref={stageRef}
@@ -314,7 +285,7 @@ export const CardCarousel = memo(function CardCarousel({
       {slots
         .filter((s) => s.slot !== 0)
         .map((s) => {
-          const n = byId.get(s.id)!;
+          const item = byId.get(s.id)!;
           const side = Math.abs(s.slot) === 1;
           return (
             <div
@@ -332,11 +303,11 @@ export const CardCarousel = memo(function CardCarousel({
                 className="carousel-card"
                 tabIndex={side ? 0 : -1}
                 aria-hidden={side ? undefined : true}
-                aria-label={t(s.slot < 0 ? 'carousel.previousCard' : 'carousel.nextCard', { title: n.title })}
-                style={{ ['--tint' as string]: TYPE_COLORS[n.type] ?? '#38bdf8' }}
-                onClick={() => go(Math.sign(s.slot) * (side ? 1 : 2))}
+                aria-label={t('carousel.show', { panel: item.label })}
+                onClick={() => go(s.slot)}
               >
-                <NodePreview node={n} />
+                <span className="text-[11px] uppercase tracking-wide text-slate-400">{item.label}</span>
+                <span className="mt-3 block w-full">{item.preview}</span>
               </button>
             </div>
           );
@@ -346,18 +317,36 @@ export const CardCarousel = memo(function CardCarousel({
       </div>
       {on && (
         <nav className="carousel-nav" aria-label={t('carousel.nav')}>
-          <button type="button" className="carousel-arrow" aria-label={t('carousel.previous')} onClick={() => go(-1)}>
+          <button
+            type="button"
+            className="carousel-arrow"
+            aria-label={t('carousel.previous')}
+            // aria-disabled, not disabled: a disabled button drops the keyboard focus (and the arrows with it)
+            aria-disabled={index <= 0}
+            onClick={() => go(-1)}
+          >
             ‹
           </button>
-          <span className="flex items-center gap-1.5" aria-hidden>
-            {dots.map((i) => (
-              <span key={i} className="carousel-dot" data-current={i === index ? '' : undefined} />
-            ))}
-          </span>
-          <span className="carousel-count" aria-live="polite">
-            {t('carousel.position', { index: index + 1, total: ids.length })}
-          </span>
-          <button type="button" className="carousel-arrow" aria-label={t('carousel.next')} onClick={() => go(1)}>
+          {items.map((item, i) => (
+            <button
+              key={item.id}
+              type="button"
+              className="carousel-tab"
+              aria-label={item.label}
+              aria-current={i === index ? 'true' : undefined}
+              onClick={() => go(i - index)}
+            >
+              <span className="carousel-dot" aria-hidden />
+              <span className="carousel-tab-label">{item.label}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className="carousel-arrow"
+            aria-label={t('carousel.next')}
+            aria-disabled={index >= ids.length - 1}
+            onClick={() => go(1)}
+          >
             ›
           </button>
         </nav>

@@ -10,40 +10,73 @@ import {
   slotPose,
 } from '../ui/panel/carousel';
 import { DRAG_THRESHOLD_PX, GestureArbiter } from '../ui/scene/gestureArbiter';
+import { CONTENT_PANELS, HOME_PANEL, panelsFor } from '../ui/panel/contentPanels';
+import { PANEL_VIEWS } from '../ui/components/contentPanelViews';
+import type { GraphNode } from '../domain/model/GraphNode';
+import { NodeType } from '../domain/model/NodeType';
+import en from '../ui/i18n/locales/en.json';
+import ptBR from '../ui/i18n/locales/pt-BR.json';
 
 const ids = ['a', 'b', 'c', 'd', 'e'];
 
-describe('carousel ring', () => {
-  it('places the selection in the middle and its neighbours around it, wrapping', () => {
-    expect(carouselWindow(ids, 'a')).toEqual([
-      { id: 'a', slot: 0 },
-      { id: 'b', slot: 1 },
-      { id: 'e', slot: -1 },
-      { id: 'c', slot: 2 },
-      { id: 'd', slot: -2 },
+describe('carousel row', () => {
+  it('places the current panel in the middle and its neighbours around it, no wrap-around', () => {
+    expect(carouselWindow(ids, 'c')).toEqual([
+      { id: 'c', slot: 0 },
+      { id: 'd', slot: 1 },
+      { id: 'b', slot: -1 },
+      { id: 'e', slot: 2 },
+      { id: 'a', slot: -2 },
     ]);
-  });
-
-  it('shows every node once: with two cards the other one sits only on the right', () => {
-    expect(carouselWindow(['a', 'b'], 'a')).toEqual([
-      { id: 'a', slot: 0 },
-      { id: 'b', slot: 1 },
-    ]);
+    expect(carouselWindow(ids, 'a').map((s) => s.slot)).toEqual([0, 1, 2]); // nothing on the left
     expect(carouselWindow(['a'], 'a')).toEqual([{ id: 'a', slot: 0 }]);
-    expect(carouselWindow(['a', 'b', 'c'], 'b').map((s) => s.slot)).toEqual([0, 1, -1]);
   });
 
-  it('is empty when the selection is not in the space', () => {
+  it('is empty when the current panel is not in the row', () => {
     expect(carouselWindow(ids, 'zz')).toEqual([]);
   });
 
-  it('steps both ways and wraps; nowhere to go with one card', () => {
+  it('steps both ways and stops at the ends', () => {
     expect(carouselStep(ids, 'a', 1)).toBe('b');
-    expect(carouselStep(ids, 'a', -1)).toBe('e');
-    expect(carouselStep(ids, 'e', 1)).toBe('a');
-    expect(carouselStep(ids, 'c', 2)).toBe('e');
+    expect(carouselStep(ids, 'c', -2)).toBe('a');
+    expect(carouselStep(ids, 'a', -1)).toBeNull();
+    expect(carouselStep(ids, 'e', 1)).toBeNull();
     expect(carouselStep(['a'], 'a', 1)).toBeNull();
     expect(carouselStep(ids, 'zz', 1)).toBeNull();
+  });
+});
+
+describe('content panels (the developers\' show/hide list)', () => {
+  const node = { id: 'n', type: NodeType.NOTE, title: 'x', contentMarkdown: '', metadata: {} } as unknown as GraphNode;
+
+  it('shows the panels marked to show, in the list order, information first', () => {
+    const shown = panelsFor(node);
+    expect(shown[0]).toBe(HOME_PANEL);
+    expect(shown).toEqual(CONTENT_PANELS.filter((p) => p.show).map((p) => p.id));
+  });
+
+  it('hiding a panel is one flag; the information panel can never be hidden', () => {
+    expect(panelsFor(node, [{ id: 'details', show: false }, { id: 'handwriting', show: false }, { id: 'agentChat', show: true }])).toEqual([
+      'details',
+      'agentChat',
+    ]);
+    expect(panelsFor(node, [{ id: 'recordings', show: true }])).toEqual(['details', 'recordings']);
+  });
+
+  it('every panel in the list has a view (a new panel without one fails here)', () => {
+    for (const p of CONTENT_PANELS) {
+      expect(PANEL_VIEWS[p.id], p.id).toBeDefined();
+      expect(typeof PANEL_VIEWS[p.id].Preview).toBe('function');
+      if (p.id !== HOME_PANEL) expect(typeof PANEL_VIEWS[p.id].Full, p.id).toBe('function');
+    }
+  });
+
+  it('every panel has its texts in both languages', () => {
+    for (const p of CONTENT_PANELS) {
+      for (const loc of [en, ptBR] as Record<string, Record<string, { title?: string }>>[]) {
+        expect(loc.panel[p.id]?.title, p.id).toBeTruthy();
+      }
+    }
   });
 });
 

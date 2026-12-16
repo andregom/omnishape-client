@@ -10,6 +10,7 @@ import {
   INK_H,
   INK_W,
   toGrid,
+  withInk,
   type InkStroke,
 } from '../domain/model/Ink';
 import { parseNodeForm } from '../domain/model/NodeFields';
@@ -99,6 +100,16 @@ describe('ink format (ADR-006)', () => {
       { kind: 'handwriting', ink },
     );
     expect(result.ok && result.value.metadata).toMatchObject({ kind: 'handwriting', ink });
+  });
+});
+
+describe('ink on any node', () => {
+  it('sets or removes metadata.ink and keeps every other key', () => {
+    const meta = { kind: 'text', startDate: '2026-12-16' };
+    const withPen = withInk(meta, [pen]);
+    expect(withPen).toEqual({ ...meta, ink: encodeInk([pen]) });
+    expect(withInk(withPen, [])).toEqual(meta);
+    expect(meta).toEqual({ kind: 'text', startDate: '2026-12-16' }); // never mutated
   });
 });
 
