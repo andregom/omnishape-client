@@ -46,9 +46,14 @@ export interface CameraPolicyInput {
   readonly lockSettling?: boolean;
 }
 
-/** While a node is selected the distance to it stays in this short range (layout units). */
-export const LOCK_MIN_DISTANCE = 4;
-export const LOCK_MAX_DISTANCE = 11;
+/**
+ * While a node is selected the distance to it stays in this short range (layout units), around
+ * the focus distance (7): close enough that the card grows at most ~1.3× and its options (which
+ * grow with it only up to CARD_ACTIONS.maxScale) stay in proportion; far enough that it never
+ * shrinks among its neighbours (user, 2026-12-13).
+ */
+export const LOCK_MIN_DISTANCE = 5.5;
+export const LOCK_MAX_DISTANCE = 9.5;
 /** How far the orbit may turn away from the selection's view while locked (radians). */
 export const LOCK_AZIMUTH_RANGE = 0.6; // ~35° each side
 export const LOCK_POLAR_RANGE = 0.35; // ~20° up / down

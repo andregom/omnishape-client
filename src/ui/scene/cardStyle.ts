@@ -64,8 +64,12 @@ export const HOVER = {
 
 /** The selected card (law F7: locked at the centre and always in front). */
 export const SELECTION = {
-  /** Extra size of the selected card. */
-  scale: 1.06,
+  /**
+   * Size of the selected card relative to its priority size. Below 1 on purpose (user, 2026-12-13):
+   * the card at the centre should look as it does from 8.5 units away while the camera stays at the
+   * focus distance (7), so the cards around it keep their size. 1.06 × 7 / 8.5 ≈ 0.87.
+   */
+  scale: 0.87,
   /**
    * Any card nearer to the camera than the selected one, plus this gap (layout units), recedes
    * along its own line of sight until it is behind: same place on screen, only deeper.
@@ -95,6 +99,18 @@ export const FOCUS_VEIL = {
   nameCharWidth: 0.34,
   /** Fade in / out (ms); none with reduced motion. */
   fadeMs: 320,
+} as const;
+
+/**
+ * The options around the selected card (components/CardActions). Zooming in on the selected card
+ * makes them grow with it (in proportion to how near the card is compared with the focus distance),
+ * up to maxScale; zooming out they keep their size: 44 px is the touch minimum (spec §3.1).
+ */
+export const CARD_ACTIONS = {
+  /** Gap between the card's rim and the buttons at the focus distance (CSS px): clears the name. */
+  ringGapPx: 96,
+  /** Largest growth of the buttons, gap and labels (≥ 1). */
+  maxScale: 1.3,
 } as const;
 
 /** Motion of the whole view. */
