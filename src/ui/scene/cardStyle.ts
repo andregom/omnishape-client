@@ -96,32 +96,40 @@ export const MOTION = {
 export const SOLAR = {
   /** Radius of the sun at the centre (before the space's scale, like the singularity). */
   sunRadius: 0.36,
-  /** Sun colour: a muted warm white, far from the cards' type colours. */
-  sunColour: '#e6cfa6',
+  /** Sun colour: a warm white, far from the cards' type colours. */
+  sunColour: '#ffd7a0',
   /** Brightness of the sun's disc at its centre and at its rim (limb darkening: a ball, not a disc). */
-  sunCentre: 0.85,
-  sunRim: 0.35,
-  /** Size of the sun's faint corona (plane side) and its strength (0..1). */
-  coronaSize: 3.6,
-  coronaStrength: 0.55,
-  /** Planets: orbit radius (beyond the orbiting camera, in the back space), size, muted colour. */
+  sunCentre: 1.35,
+  sunRim: 0.55,
+  /** Size of the sun's corona (plane side), its strength and its wide soft halo (0..1): it glows like the singularity. */
+  coronaSize: 6,
+  coronaStrength: 0.8,
+  coronaHalo: 0.35,
+  /** Planets: orbit radius (around the cloud; drawn in the back space, so always behind the cards), size, muted colour. */
   planets: [
-    { orbit: 30, radius: 0.2, colour: '#8d96a6', phase: 0.4 },
-    { orbit: 35, radius: 0.3, colour: '#a39277', phase: 2.3 },
-    { orbit: 41, radius: 0.48, colour: '#73899a', phase: 4.1, ring: true },
-    { orbit: 47, radius: 0.4, colour: '#977f70', phase: 5.6 },
-    { orbit: 54, radius: 0.26, colour: '#7e978f', phase: 1.2 },
+    { orbit: 10, radius: 0.2, colour: '#8d96a6', phase: 0.4 },
+    { orbit: 12.5, radius: 0.3, colour: '#a39277', phase: 2.3 },
+    { orbit: 15, radius: 0.48, colour: '#73899a', phase: 4.1, ring: true },
+    { orbit: 18, radius: 0.4, colour: '#977f70', phase: 5.6 },
+    { orbit: 21, radius: 0.26, colour: '#7e978f', phase: 1.2 },
   ],
-  /** Brightness of the lit side of a planet (0..1) and of its night side. */
-  planetLight: 0.55,
-  planetAmbient: 0.14,
+  /** Scale of every planet's radius (approved variant C: 0.9). */
+  planetSize: 0.9,
+  /** Brightness of the lit side of a planet and of its night side. */
+  planetLight: 1,
+  planetAmbient: 0.3,
+  /** Faint full orbits under the planets: colour and opacity (0..1). */
+  orbitLineColour: '#c9b892',
+  orbitLineOpacity: 0.13,
+  /** Segments of each orbit circle. */
+  orbitLineSegments: 128,
   /** Tilt of the planets' plane (radians about X, then Z): seen a little from above. */
   eclipticTiltX: 0.32,
   eclipticTiltZ: 0.1,
-  /** Angular speed of the innermost planet (rad/s); outer ones slower (Kepler, r^-1.5). */
+  /** Angular speed of the innermost planet (rad/s); outer ones slower (Kepler, r^-1.5). A calm, slow drift. */
   orbitSpeed: 0.02,
   /** Strength of the planetary ring (0..1). */
-  ringStrength: 0.14,
+  ringStrength: 0.3,
   /** The stars of this backdrop are a little dimmer than the singularity's. */
   starOpacity: 0.6,
 } as const;

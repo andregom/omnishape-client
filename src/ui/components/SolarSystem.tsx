@@ -3,20 +3,20 @@ import { Billboard } from '@react-three/drei';
 import { useEffect, useMemo, useRef, type Ref } from 'react';
 import * as THREE from 'three';
 import { SOLAR } from '../scene/cardStyle';
+import { advanceSolarAngles, planetLocalPosition, planetRadius, solarAngles } from '../scene/solarKinematics';
 import { BACK_SPACE_LAYER } from '../spaceLens';
 import { StarField } from './StarField';
 
 /**
- * "Solar system" backdrop: a small, muted sun at the centre of the cloud and a few far planets.
- * Discreet by design (tuning in SOLAR, cardStyle.ts): nothing here may compete with the cards.
- * - the sun is a dim warm point with a faint corona; like the singularity it shrinks when it
- *   would stand in front of the selected node (law F7, through `bodyRef`);
- * - the planets are round, small, desaturated and lit only on the side facing the sun; they
- *   live in the back space (beyond the orbiting camera, BACK_SPACE_LAYER): always behind the
- *   cards, bent by the lens like the stars;
- * - motion: the planets creep along their orbits (a full turn takes minutes); frozen with
- *   reduced motion or the Motion button off.
- * Cost on the Iris Xe: one program for the planets, ~8 draw calls, nothing allocated per frame.
+ * "Solar system" backdrop (approved variant C, spec visual-language §7): a bright sun at the centre
+ * of the cloud and five planets on orbits around it. Tuning in SOLAR (cardStyle.ts).
+ * - the sun is a warm ball with a corona and a wide soft halo, glowing like the singularity; like
+ *   it, it shrinks when it would stand in front of the selected node (law F7, through `bodyRef`);
+ * - the planets and their faint orbits are drawn in the back space (BACK_SPACE_LAYER): whatever
+ *   their distance, they are always behind the cards, so they never hide a node;
+ * - motion: the planets drift along their orbits (Kepler speeds, a turn takes minutes); frozen with
+ *   reduced motion or the Motion button off. Positions come from scene/solarKinematics.ts.
+ * Cost on the Iris Xe: one program for the planets, ~13 draw calls, nothing allocated per frame.
  */
 const planetVertex = /* glsl */ `
   varying vec3 vNormal;
@@ -65,16 +65,17 @@ const coronaVertex = /* glsl */ `
 const coronaFragment = /* glsl */ `
   uniform vec3 uColour;
   uniform float uStrength;
+  uniform float uHalo;
   varying vec2 vUv;
   void main() {
     float d = length(vUv - 0.5) * 2.0;
-    float a = exp(-d * 4.5) * uStrength * (1.0 - smoothstep(0.6, 1.0, d));
+    // a bright core and a wide soft halo, faded out before the plane's edge
+    float a = (exp(-d * 4.5) + uHalo * exp(-d * 1.8)) * uStrength * (1.0 - smoothstep(0.6, 1.0, d));
     gl_FragColor = vec4(uColour * a, a);
   }
 `;
 
 const toBackSpace = (o: THREE.Object3D) => o.layers.set(BACK_SPACE_LAYER);
-const INNERMOST_ORBIT = SOLAR.planets[0].orbit;
 
 export function SolarSystem({
   centre,
@@ -89,8 +90,6 @@ export function SolarSystem({
   bodyRef?: Ref<THREE.Group>;
 }) {
   const planets = useRef<(THREE.Mesh | null)[]>([]);
-  /** Angle of each planet on its orbit: kept while paused, so motion resumes where it stopped. */
-  const angles = useRef<number[]>(SOLAR.planets.map((p) => p.phase));
   const materials = useMemo(
     () =>
       SOLAR.planets.map(
@@ -110,9 +109,28 @@ export function SolarSystem({
   );
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
   const corona = useMemo(
-    () => ({ uColour: { value: new THREE.Color(SOLAR.sunColour) }, uStrength: { value: SOLAR.coronaStrength } }),
+    () => ({
+      uColour: { value: new THREE.Color(SOLAR.sunColour) },
+      uStrength: { value: SOLAR.coronaStrength },
+      uHalo: { value: SOLAR.coronaHalo },
+    }),
     [],
   );
+  /** One circle per orbit, on the planets' plane. */
+  const orbitLines = useMemo(
+    () =>
+      SOLAR.planets.map(({ orbit }) => {
+        const n = SOLAR.orbitLineSegments;
+        const points = new Float32Array(n * 3);
+        for (let k = 0; k < n; k++) {
+          const t = (k / n) * Math.PI * 2;
+          points.set([Math.cos(t) * orbit, 0, Math.sin(t) * orbit], k * 3);
+        }
+        return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(points, 3));
+      }),
+    [],
+  );
+  useEffect(() => () => orbitLines.forEach((g) => g.dispose()), [orbitLines]);
   const sun = useMemo(
     () => ({
       uColour: { value: new THREE.Color(SOLAR.sunColour) },
@@ -123,14 +141,12 @@ export function SolarSystem({
   );
 
   useFrame((_, delta) => {
+    if (animate) advanceSolarAngles(delta);
     for (let i = 0; i < SOLAR.planets.length; i++) {
       const planet = planets.current[i];
       if (!planet) continue;
-      const { orbit } = SOLAR.planets[i];
-      // Kepler: outer planets turn slower (angular speed ~ r^-1.5)
-      if (animate) angles.current[i] += delta * SOLAR.orbitSpeed * Math.pow(INNERMOST_ORBIT / orbit, 1.5);
-      const a = angles.current[i];
-      planet.position.set(Math.cos(a) * orbit, 0, Math.sin(a) * orbit);
+      const a = solarAngles[i];
+      planetLocalPosition(i, a, planet.position);
       // the planet is lit from the sun at the origin of this plane
       (materials[i].uniforms.uToSun.value as THREE.Vector3).set(-Math.cos(a), 0, -Math.sin(a));
     }
@@ -158,8 +174,19 @@ export function SolarSystem({
           </mesh>
         </Billboard>
       </group>
-      {/* the planets: back space, on a plane seen a little from above */}
+      {/* the planets and their orbits: back space, on a plane seen a little from above */}
       <group rotation={[SOLAR.eclipticTiltX, 0, SOLAR.eclipticTiltZ]}>
+        {orbitLines.map((g, i) => (
+          <lineLoop key={`orbit-${i}`} geometry={g} renderOrder={0} onUpdate={toBackSpace}>
+            <lineBasicMaterial
+              color={SOLAR.orbitLineColour}
+              transparent
+              opacity={SOLAR.orbitLineOpacity}
+              depthWrite={false}
+              fog={false}
+            />
+          </lineLoop>
+        ))}
         {SOLAR.planets.map((p, i) => (
           <mesh
             key={p.orbit}
@@ -170,10 +197,10 @@ export function SolarSystem({
             renderOrder={0}
             onUpdate={toBackSpace}
           >
-            <sphereGeometry args={[p.radius, 24, 12]} />
+            <sphereGeometry args={[planetRadius(i), 24, 12]} />
             {'ring' in p && p.ring && (
               <mesh rotation={[-Math.PI / 2 + 0.35, 0, 0]} onUpdate={toBackSpace}>
-                <ringGeometry args={[p.radius * 1.45, p.radius * 2.3, 48, 1]} />
+                <ringGeometry args={[planetRadius(i) * 1.45, planetRadius(i) * 2.3, 48, 1]} />
                 <meshBasicMaterial
                   color={p.colour}
                   transparent
