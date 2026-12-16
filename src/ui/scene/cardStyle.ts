@@ -95,15 +95,15 @@ export const MOTION = {
  */
 export const SOLAR = {
   /** Radius of the sun at the centre (before the space's scale, like the singularity). */
-  sunRadius: 0.36,
+  sunRadius: 0.5,
   /** Sun colour: a warm white, far from the cards' type colours. */
   sunColour: '#ffd7a0',
   /** Brightness of the sun's disc at its centre and at its rim (limb darkening: a ball, not a disc). */
-  sunCentre: 1.35,
-  sunRim: 0.55,
+  sunCentre: 1.7,
+  sunRim: 0.75,
   /** Size of the sun's corona (plane side), its strength and its wide soft halo (0..1): it glows like the singularity. */
-  coronaSize: 6,
-  coronaStrength: 0.8,
+  coronaSize: 7.5,
+  coronaStrength: 1,
   coronaHalo: 0.35,
   /** Planets: orbit radius (around the cloud; drawn in the back space, so always behind the cards), size, muted colour. */
   planets: [
