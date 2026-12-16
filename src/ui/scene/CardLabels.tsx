@@ -5,6 +5,7 @@ import { GraphNode } from '../../domain/model/GraphNode';
 import { priorityOf } from '../../domain/strategy/DrawerPerspectiveStrategy';
 import { labelAnchorY, LabelPlacement } from '../labelPlacement';
 import { LABEL } from './cardStyle';
+import { LABEL_FONT } from './labelFont';
 
 /** The colour of a card's name, from what that card is to the current selection. */
 export function labelColor(state: {
@@ -53,6 +54,7 @@ export function CardLabels({
         >
           <Billboard>
             <Text
+              font={LABEL_FONT}
               fontSize={LABEL.fontSize}
               color={labelColor({
                 linkSource: n.id === linkSourceId,

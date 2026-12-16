@@ -1,4 +1,3 @@
-import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { TYPE_COLORS } from '../nodeIcons';
@@ -62,6 +61,7 @@ export const backBorderTexture: THREE.CanvasTexture | null = (() => {
   ctx.stroke();
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace; // sRGB drawing (R3F used to set this on assignment)
   return tex;
 })();
 
@@ -92,19 +92,28 @@ export function typeColor(type: string, out: THREE.Color): THREE.Color {
   return out.set(TYPE_COLORS[type] ?? '#9aa8bf');
 }
 
+/** One baked environment per renderer (see roomEnvironmentFor). */
+const roomEnvironments = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
+
 /**
  * Environment reflections from a local RoomEnvironment (no HDR download), passed per material:
  * with `scene.environment` three ignores `material.envMapIntensity`, and the face must stay dark.
+ *
+ * Baked ONCE per renderer and kept outside React state: the scene's first mount suspends on the
+ * label font, and React throws that render away (and pre-renders it once more), so a useMemo bake
+ * ran three times at start-up, six in dev (StrictMode), each re-linking its shaders after the
+ * previous one disposed them: seconds of blocked main thread before the first tap could land.
+ * The texture lives as long as its renderer (R3F drops the GL context on unmount).
  */
-export function useRoomEnvironment(gl: THREE.WebGLRenderer): THREE.Texture {
-  const envMap = useMemo(() => {
+export function roomEnvironmentFor(gl: THREE.WebGLRenderer): THREE.Texture {
+  let envMap = roomEnvironments.get(gl);
+  if (!envMap) {
     const pmrem = new THREE.PMREMGenerator(gl);
     const room = new RoomEnvironment();
-    const tex = pmrem.fromScene(room, 0.04).texture;
+    envMap = pmrem.fromScene(room, 0.04).texture;
     room.dispose();
     pmrem.dispose();
-    return tex;
-  }, [gl]);
-  useEffect(() => () => envMap.dispose(), [envMap]);
+    roomEnvironments.set(gl, envMap);
+  }
   return envMap;
 }

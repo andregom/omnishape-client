@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { cardPoint } from './sceneProbe';
+import { cardPoint, sceneTexts } from './sceneProbe';
 
 /** GitHub Pages flavor (VITE_APP_MODE=demo): seeded, no auth, zero server traffic. */
 test('demo build works offline and never calls the server', async ({ page }) => {
-  // Static assets (e.g. the 3D text font) may come from a CDN; what must never happen is an
-  // API call — that would mean visitor actions leave the browser.
+  // What must never happen is an API call: that would mean visitor actions leave the browser.
+  // (Nothing else leaves localhost either, not even the 3D text font: see the test below.)
   const apiCalls: string[] = [];
   page.on('request', (r) => {
     if (new URL(r.url()).pathname.startsWith('/api/')) apiCalls.push(r.url());
@@ -45,6 +45,32 @@ test('demo build works offline and never calls the server', async ({ page }) => 
   await page.getByRole('button', { name: 'Kanban' }).click();
 
   expect(apiCalls, 'demo must not call the API').toEqual([]);
+});
+
+/**
+ * Local-first: with no network at all, the 3D scene and every name still draw. The label font
+ * ships with the app (ui/scene/labelFont.ts); it used to come from a CDN, and drei's <Text>
+ * suspends the whole scene until its font loads, so offline the 3D view stayed empty.
+ */
+test('offline (nothing leaves localhost): the 3D scene and every name draw', async ({ page, context }) => {
+  const left: string[] = [];
+  await context.route(
+    (url) => /^https?:$/.test(url.protocol) && url.hostname !== 'localhost',
+    (route) => {
+      left.push(route.request().url());
+      return route.abort('internetdisconnected');
+    },
+  );
+  await page.goto('/');
+  await expect(page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem')).toHaveCount(15);
+  // all 15 cards, and every name and relation label laid out (troika synced)
+  await expect
+    .poll(async () => {
+      const s = await sceneTexts(page);
+      return s.faces === 15 && s.texts > 0 && s.synced === s.texts;
+    }, { timeout: 30_000 })
+    .toBe(true);
+  expect(left, 'nothing may need the network').toEqual([]);
 });
 
 test('spaces: the sidebar opens a space, its preset creates inside it, breadcrumbs go back up', async ({ page }) => {

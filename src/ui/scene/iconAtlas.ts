@@ -110,5 +110,6 @@ export const iconAtlas: THREE.CanvasTexture | null = (() => {
   drawAtlas(canvas);
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace; // sRGB drawing (R3F used to set this on assignment)
   return tex;
 })();
