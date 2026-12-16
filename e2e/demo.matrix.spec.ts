@@ -304,6 +304,44 @@ for (const input of INPUTS) {
       expect(dist(before.target, (await camera(page)).target), 'pan after deselecting').toBeGreaterThan(0.1);
     });
 
+    test(`${input}: a selected card in the full cloud stays at the focus distance; the scene behind its options blurs`, async ({ page }) => {
+      test.setTimeout(120_000);
+      // the slow "Move" orbit off: the camera only moves because of the selection
+      await page.addInitScript(() => localStorage.setItem('omnishape.motion', 'off'));
+      await page.goto('/');
+      await expect(page.getByRole('list', { name: 'Graph nodes' }).getByRole('listitem')).toHaveCount(15, { timeout: 20_000 });
+      await page.waitForTimeout(4000); // the cards emerge from the singularity
+      const veil = page.locator('.focus-veil');
+      await expect(veil).toBeHidden();
+
+      await press(page, input, ...(await cardPoint(page, 'NOTE demo')));
+      const panel = page.getByRole('complementary', { name: 'Node details' });
+      await expect(panel.getByRole('heading', { name: 'NOTE demo' })).toBeVisible();
+      await page.waitForTimeout(3000);
+      // regression: the lock's far limit, measured from the orbit centre still gliding in from the
+      // cloud's centre, pulled the camera to the lock minimum (4) and the card filled the screen
+      const cam = await camera(page, 'NOTE demo');
+      expect(dist(cam.pos, cam.target), 'the card stays where the focus put it').toBeGreaterThan(5);
+      expect(dist(cam.pos, cam.target)).toBeLessThanOrEqual(11.1);
+
+      // the options are open: the scene behind them is veiled, the options stay pressable
+      await expect(veil).toBeVisible();
+      await expect(veil).toHaveClass(/is-on/);
+      const ring = page.getByRole('toolbar', { name: 'Options for NOTE demo' });
+      await pressEl(page, input, ring.getByRole('button', { name: 'Details', exact: true }));
+      await expect(panel).toHaveAttribute('data-forward', 'true');
+      // the sheet at the front is the focus: the options and the veil step aside
+      await expect(veil).not.toHaveClass(/is-on/);
+      await expect(veil).toBeHidden({ timeout: 2000 });
+      await pressEl(page, input, panel.getByRole('button', { name: 'Send panel back' }));
+      await expect(veil).toHaveClass(/is-on/);
+
+      // deselect: the veil fades out and leaves nothing behind
+      await pressEl(page, input, panel.getByRole('button', { name: 'Close' }));
+      await expect(panel).toBeHidden();
+      await expect(veil).toBeHidden({ timeout: 2000 });
+    });
+
     test(`${input}: an edited node, saved and selected again later, slides in (no stray flip)`, async ({ page }) => {
       test.setTimeout(120_000);
       await openSpace(page, input, 'Health', 'Nutritionist appointment');

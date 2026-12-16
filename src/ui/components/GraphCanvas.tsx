@@ -18,7 +18,7 @@ import { glideCards, hoverCards, poseCards, recedeCards, selectedDepth, shrinkSi
 import { writeDrawOrder } from '../scene/frame/drawOrder';
 import { CardFrame, CloudView, PointerTilt } from '../scene/frame/frameState';
 import { placeLabels, steerHoverLight, trailPoint } from '../scene/frame/overlays';
-import { glideCloud, guardNear, makeNearGuard, steerOrbitCentre } from '../scene/frame/viewMotion';
+import { glideCloud, guardNear, lockCentreArrived, makeNearGuard, steerOrbitCentre } from '../scene/frame/viewMotion';
 import { GestureArbiter } from '../scene/gestureArbiter';
 import { SceneCursor } from '../scene/sceneCursor';
 import { useCardInput } from '../scene/useCardInput';
@@ -158,6 +158,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     if (cloud && controls) {
       const lock = selectedIndex < count ? selectedIndex : -1;
       sceneView.release.current = steerOrbitCentre(controls, cloud, frame, lock, sceneView.release.current, kFocus);
+      if (sceneView.lockSettling.current && lockCentreArrived(controls, cloud, frame, lock)) sceneView.lockSettling.current = false;
     }
     view.update(state.camera, cloud);
 

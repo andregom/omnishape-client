@@ -38,6 +38,11 @@ export interface SceneView {
   /** After a deselection: the orbit centre glides back here (cloud space), then null. */
   readonly release: { current: THREE.Vector3 | null };
   /**
+   * True from a selection until the orbit centre has reached the selected card (frame loop:
+   * lockCentreArrived clears it). Meanwhile the camera policy keeps the far limit free.
+   */
+  readonly lockSettling: { current: boolean };
+  /**
    * The ONE place that sets the camera controls (camera policy) and the cursor from the current
    * state. Stable; called every frame and right after each gesture decision.
    */
@@ -68,6 +73,7 @@ export function useSceneView(input: SceneViewInput): SceneView {
     [],
   );
   const release = useRef<THREE.Vector3 | null>(null);
+  const lockSettling = useRef(false);
   const handledFocus = useRef(0);
   /**
    * The view angles from the selected node to the camera when it was selected: while locked the
@@ -88,6 +94,7 @@ export function useSceneView(input: SceneViewInput): SceneView {
           selected: selectedIndex >= 0,
           cardHeld: arbiter.cameraHeld,
           lockAngles: lockAngles.current,
+          lockSettling: lockSettling.current,
         }),
       );
     }
@@ -139,6 +146,7 @@ export function useSceneView(input: SceneViewInput): SceneView {
   }, [focusRequest, camera, controls, layout, goal, reducedMotion, cloudRef]);
 
   useEffect(() => {
+    lockSettling.current = selectedId !== null;
     if (selectedId === null) {
       lockAngles.current = null;
       return;
@@ -177,5 +185,5 @@ export function useSceneView(input: SceneViewInput): SceneView {
     };
   }, [controls, cursor, sync]);
 
-  return { goal, release, sync };
+  return { goal, release, lockSettling, sync };
 }
