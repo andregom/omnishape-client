@@ -359,7 +359,11 @@
   "backdrop": {
     "label": "Backdrop",
     "singularity": "Singularity",
+    "solar": "Solar system",
     "none": "None"
+  },
+  "layout": {
+    "orbits": "Orbits"
   },
   "settings": {
     "open": "Settings",

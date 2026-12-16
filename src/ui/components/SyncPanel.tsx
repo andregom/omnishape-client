@@ -4,6 +4,7 @@ import { useGraphStore } from '../store/graphStore';
 export function SyncPanel() {
   const { t } = useTranslation();
   const syncing = useGraphStore((s) => s.syncing);
+  const pendingChanges = useGraphStore((s) => s.pendingChanges);
   const lastSequence = useGraphStore((s) => s.lastSequence);
   const error = useGraphStore((s) => s.error);
   const mode = useGraphStore((s) => s.mode);
@@ -27,14 +28,16 @@ export function SyncPanel() {
         </span>
       ) : (
         <>
-          <button
-            onClick={() => void syncNow()}
-            disabled={syncing || signedOut}
-            title={signedOut ? t('errors.loginRequired') : undefined}
-            className="rounded bg-emerald-600/80 px-2 py-1 font-medium text-white hover:bg-emerald-500 disabled:opacity-50 sm:px-3"
-          >
-            {syncing ? t('sync.syncing') : t('sync.sync')}
-          </button>
+          {/* only while local changes wait to be sent (outbox not empty): it leaves once they are pushed */}
+          {pendingChanges && (
+            <button
+              onClick={() => void syncNow()}
+              disabled={syncing || signedOut}
+              className="rounded bg-emerald-600/80 px-2 py-1 font-medium text-white hover:bg-emerald-500 disabled:opacity-50 sm:px-3"
+            >
+              {syncing ? t('sync.syncing') : t('sync.sync')}
+            </button>
+          )}
           <span data-testid="sync-seq" className="hidden sm:inline">
             seq: {lastSequence}
           </span>

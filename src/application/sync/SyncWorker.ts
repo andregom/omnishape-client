@@ -19,6 +19,20 @@ export class SyncWorker {
     private readonly gateway: ISyncGateway,
   ) {}
 
+  /** Whether local changes wait in the outbox to be pushed. */
+  async hasPending(workspaceId: string): Promise<boolean> {
+    return (await this.outbox.pending(workspaceId, 1)).length > 0;
+  }
+
+  /**
+   * Pushes the whole outbox, one batch (PUSH_BATCH_LIMIT) at a time, so one Sync sends everything
+   * (a new workspace seeds its default spaces: more than one batch). Bounded: a store that never
+   * empties cannot loop forever.
+   */
+  async pushAllPending(workspaceId: string, maxBatches = 50): Promise<void> {
+    for (let i = 0; i < maxBatches && (await this.hasPending(workspaceId)); i++) await this.pushPending(workspaceId);
+  }
+
   async pushPending(workspaceId: string): Promise<SyncPushResponse> {
     const pending = await this.outbox.pending(workspaceId, PUSH_BATCH_LIMIT);
     if (pending.length === 0) {

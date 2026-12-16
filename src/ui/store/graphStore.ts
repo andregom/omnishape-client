@@ -15,11 +15,13 @@ import { RelationType } from '../../domain/model/RelationType';
 import { CompletionMode } from '../../domain/model/TaskItems';
 import { PREFERENCES_SYSTEM, preferencesNodeId, readPreferences } from '../../domain/model/Preferences';
 import { BACKDROPS, BackdropKind } from '../../domain/model/Backdrop';
+import { CloudArrangement, isCloudArrangement } from '../../domain/model/CloudArrangement';
 import {
   graphRepository,
   isTauri,
   manageNode,
   morphLayout,
+  onOutboxChange,
   seedRootSpaces,
   syncWorker,
 } from '../wiring';
@@ -46,6 +48,12 @@ const BACKDROP_KEY = 'omnishape.homeBackdrop';
 function storedBackdrop(): BackdropKind {
   const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(BACKDROP_KEY) : null;
   return (BACKDROPS as readonly string[]).includes(saved ?? '') ? (saved as BackdropKind) : 'singularity';
+}
+
+const ARRANGEMENT_KEY = 'omnishape.cloudArrangement';
+function storedArrangement(): CloudArrangement {
+  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(ARRANGEMENT_KEY) : null;
+  return isCloudArrangement(saved) ? saved : 'sphere';
 }
 
 /** Default spaces/presets are stored as data in the language active when they are created. */
@@ -108,8 +116,14 @@ interface GraphState {
   /** Content of the current space: what the canvas lays out and renders. */
   visibleNodes: GraphNode[];
   layout: LayoutKind;
+  /** How the 3D cloud arranges its nodes (sphere or orbits): a variant of CLOUD_3D, saved and synced. */
+  cloudArrangement: CloudArrangement;
+  /** Shows the 3D cloud with an arrangement (the "Cloud 3D" and "Orbits" buttons). */
+  arrangeCloud(arrangement: CloudArrangement): void;
   targets: Map<string, Vec3>;
   syncing: boolean;
+  /** Local changes wait in the outbox to be sent: the Sync button shows only then. */
+  pendingChanges: boolean;
   lastSequence: number;
   /** Error code (RemoteErrorCode or 'loginRequired'); the UI translates it. */
   error: string | null;
@@ -215,7 +229,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     const space = spaceId !== null ? nodes.find((n) => n.id === spaceId && !n.deleted && isSpace(n)) : undefined;
     const currentSpaceId = space ? space.id : null;
     const visibleNodes = childrenOf(nodes, currentSpaceId);
-    const targets = morphLayout.execute(get().layout, visibleNodes);
+    const targets = morphLayout.execute(get().layout, visibleNodes, get().cloudArrangement);
     const pinned = keepPins && currentSpaceId === get().currentSpaceId ? get().pinned : new Map<string, Vec3>();
     for (const [pid, pos] of pinned) if (targets.has(pid)) targets.set(pid, pos);
     return { nodes, currentSpaceId, visibleNodes, targets, pinned };
@@ -337,7 +351,16 @@ export const useGraphStore = create<GraphState>((set, get) => {
       get();
     if (mode !== 'workspace') return;
     const id = preferencesNodeId(workspaceId, ownerId);
-    const metadata = { system: PREFERENCES_SYSTEM, homeBackdrop, motion, showEdges, labelPlacement, edgeAnchor, completionMode };
+    const metadata = {
+      system: PREFERENCES_SYSTEM,
+      homeBackdrop,
+      motion,
+      showEdges,
+      labelPlacement,
+      edgeAnchor,
+      completionMode,
+      cloudArrangement: get().cloudArrangement,
+    };
     const existing = nodes.find((n) => n.id === id);
     const saved = existing
       ? await manageNode.update(existing, { type: existing.type, title: existing.title, contentMarkdown: '', metadata })
@@ -345,10 +368,37 @@ export const useGraphStore = create<GraphState>((set, get) => {
     set({ nodes: [...get().nodes.filter((n) => n.id !== id), saved] });
   }
 
+  /**
+   * Applies the synced preferences. A different cloud arrangement re-lays the cloud (pins kept
+   * out: the arrangement is authority on the structure, like a morph).
+   */
+  function applyPreferences(nodes: GraphNode[]) {
+    const prefs = preferencesFrom(nodes);
+    const relay = prefs.cloudArrangement !== undefined && prefs.cloudArrangement !== get().cloudArrangement;
+    set(prefs);
+    if (relay) {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(ARRANGEMENT_KEY, get().cloudArrangement);
+      set({ targets: morphLayout.execute(get().layout, get().visibleNodes, get().cloudArrangement), pinned: new Map() });
+    }
+  }
+
+  /** Re-reads whether the outbox holds changes to send (demo and signed out: never). */
+  let pendingChecks = 0;
+  async function refreshPending(): Promise<void> {
+    const { mode, workspaceId } = get();
+    const check = ++pendingChecks;
+    const pending = mode === 'workspace' ? await syncWorker.hasPending(workspaceId) : false;
+    // a later check (another mutation) wins over this one; a sign-out meanwhile leaves nothing to send
+    const same = get().mode === mode && get().workspaceId === workspaceId;
+    if (check === pendingChecks) set({ pendingChanges: same && pending });
+  }
+  onOutboxChange(() => void refreshPending());
+
   async function loadOnce(): Promise<void> {
     const { workspaceId, ownerId, mode } = get();
     if (mode === 'signedOut') {
       set({ edges: [], lastSequence: 0, ...view([], null, false) });
+      void refreshPending(); // nothing to send while signed out
       return;
     }
     let nodes = await graphRepository.listNodes(workspaceId);
@@ -362,7 +412,9 @@ export const useGraphStore = create<GraphState>((set, get) => {
     const lastSequence = await graphRepository.getSyncCursor(workspaceId);
     // view() reads the current space: compute it only after the last await, or a space the
     // user entered while this load was in flight would be overwritten by a stale one
-    set({ edges, lastSequence, ...view(nodes, get().currentSpaceId, false), ...preferencesFrom(nodes) });
+    set({ edges, lastSequence, ...view(nodes, get().currentSpaceId, false) });
+    applyPreferences(nodes);
+    void refreshPending();
   }
 
   return {
@@ -374,8 +426,10 @@ export const useGraphStore = create<GraphState>((set, get) => {
     currentSpaceId: null,
     visibleNodes: [],
     layout: LayoutKind.CLOUD_3D,
+    cloudArrangement: storedArrangement(),
     targets: new Map(),
     syncing: false,
+    pendingChanges: false,
     lastSequence: 0,
     error: null,
     selectedId: null,
@@ -605,9 +659,16 @@ export const useGraphStore = create<GraphState>((set, get) => {
       await get().loadWorkspace();
     },
     morphTo(kind) {
-      const { visibleNodes } = get();
+      const { visibleNodes, cloudArrangement } = get();
       // layout é autoridade na estrutura: pins manuais são descartados ao morfar
-      set({ layout: kind, targets: morphLayout.execute(kind, visibleNodes), pinned: new Map() });
+      set({ layout: kind, targets: morphLayout.execute(kind, visibleNodes, cloudArrangement), pinned: new Map() });
+    },
+    arrangeCloud(arrangement) {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(ARRANGEMENT_KEY, arrangement);
+      const changed = arrangement !== get().cloudArrangement;
+      set({ cloudArrangement: arrangement });
+      get().morphTo(LayoutKind.CLOUD_3D);
+      if (changed) void savePreferences();
     },
 
     async createNode(changes) {
@@ -755,20 +816,17 @@ export const useGraphStore = create<GraphState>((set, get) => {
       }
       set({ syncing: true, error: null });
       try {
-        await syncWorker.pushPending(workspaceId);
+        await syncWorker.pushAllPending(workspaceId);
         const pull = await syncWorker.pullRemote(workspaceId);
         const nodes = await graphRepository.listNodes(workspaceId);
         const edges = await graphRepository.listEdges(workspaceId);
-        set({
-          edges,
-          lastSequence: pull.maxServerSequence,
-          ...view(nodes, get().currentSpaceId, true),
-          ...preferencesFrom(nodes),
-        });
+        set({ edges, lastSequence: pull.maxServerSequence, ...view(nodes, get().currentSpaceId, true) });
+        applyPreferences(nodes);
       } catch (e) {
         set({ error: e instanceof RemoteError ? e.code : 'unknown' });
       } finally {
         set({ syncing: false });
+        void refreshPending();
       }
     },
   };

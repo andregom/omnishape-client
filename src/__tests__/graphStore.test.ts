@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NodeType } from '../domain/model/NodeType';
 import { RelationType } from '../domain/model/RelationType';
+import { LayoutKind } from '../domain/port/ILayoutStrategy';
 import { presetsOf } from '../domain/model/Space';
 
 /** Store modes depend on the build flavor (ui/appMode.ts), so each test imports a fresh module graph. */
@@ -238,6 +239,42 @@ describe('graphStore', () => {
     store.setState({ motion: true, homeBackdrop: 'singularity' });
     await store.getState().loadWorkspace();
     expect(store.getState()).toMatchObject({ motion: false, homeBackdrop: 'none' });
+  });
+
+  it('pending changes: never in the demo; in a workspace, a local change shows the Sync button', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    await new Promise((r) => setTimeout(r, 20));
+    // the demo seed sits in the outbox, but the demo never syncs: no button
+    expect(store.getState().pendingChanges).toBe(false);
+    store.setState({ mode: 'workspace' });
+    await store.getState().createNode({ type: NodeType.NOTE, title: 'local change', contentMarkdown: '', metadata: {} });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.getState().pendingChanges).toBe(true);
+  });
+
+  it('cloud arrangement: orbits or sphere, a variant of the 3D cloud, saved and synced', async () => {
+    const store = await freshStore('demo');
+    await store.getState().loadWorkspace();
+    expect(store.getState().cloudArrangement).toBe('sphere');
+    const sphere = store.getState().targets;
+    store.getState().morphTo(LayoutKind.KANBAN_BOARD);
+    store.setState({ mode: 'workspace' });
+    store.getState().arrangeCloud('orbits');
+    // choosing an arrangement shows the 3D cloud
+    expect(store.getState().layout).toBe(LayoutKind.CLOUD_3D);
+    expect(store.getState().cloudArrangement).toBe('orbits');
+    expect(store.getState().targets).not.toEqual(sphere);
+    await new Promise((r) => setTimeout(r, 50));
+    const prefs = store.getState().nodes.find((n) => n.metadata.system === 'preferences');
+    expect(prefs?.metadata.cloudArrangement).toBe('orbits');
+    // another device: the synced arrangement re-lays the cloud on load
+    store.setState({ cloudArrangement: 'sphere' });
+    await store.getState().loadWorkspace();
+    expect(store.getState().cloudArrangement).toBe('orbits');
+    // and back
+    store.getState().arrangeCloud('sphere');
+    expect(store.getState().targets).toEqual(sphere);
   });
 
   it('edges: the demo seeds sample links, and they can be hidden (synced preference)', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBackdrop } from '../domain/model/Backdrop';
+import { nextBackdrop, resolveBackdrop } from '../domain/model/Backdrop';
 import { createNode } from '../domain/model/GraphNode';
 import { NodeType } from '../domain/model/NodeType';
 
@@ -16,5 +16,12 @@ describe('resolveBackdrop (optional, per-space ready)', () => {
     expect(resolveBackdrop(space({ backdrop: 'none' }), 'singularity')).toBe('none');
     expect(resolveBackdrop(space({}), 'singularity')).toBe('singularity');
     expect(resolveBackdrop(space({ backdrop: 'nebula' }), 'singularity')).toBe('singularity');
+  });
+  it('the solar system is a backdrop of its own; the settings chip cycles through all of them', () => {
+    expect(resolveBackdrop(undefined, 'solar')).toBe('solar');
+    expect(resolveBackdrop(space({ backdrop: 'solar' }), 'none')).toBe('solar');
+    expect(nextBackdrop('singularity')).toBe('solar');
+    expect(nextBackdrop('solar')).toBe('none');
+    expect(nextBackdrop('none')).toBe('singularity');
   });
 });

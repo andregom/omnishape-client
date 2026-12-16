@@ -11,6 +11,7 @@ import { BACK_SPACE_LAYER } from '../spaceLens';
 import { useGraphStore } from '../store/graphStore';
 import { CameraRig } from '../scene/CameraRig';
 import { CardLabels } from '../scene/CardLabels';
+import { OrbitGuides } from '../scene/OrbitGuides';
 import { CardMeshes, CardMeshRefs, useCardPaint } from '../scene/CardMeshes';
 import { roomEnvironmentFor } from '../scene/cardGlass';
 import { cardScaleFor, chipHalf, follow, MOTION, SELECTION } from '../scene/cardStyle';
@@ -24,6 +25,7 @@ import { SceneCursor } from '../scene/sceneCursor';
 import { useCardInput } from '../scene/useCardInput';
 import { SceneControls, useSceneView } from '../scene/useSceneView';
 import { BlackHole } from './BlackHole';
+import { SolarSystem } from './SolarSystem';
 import { CardActions, CardActionsHandle } from './CardActions';
 import { EdgeLayer, EdgeLayerHandle } from './EdgeLayer';
 import { PanelViewOffset } from './PanelViewOffset';
@@ -57,6 +59,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
   const layout = useGraphStore((s) => s.layout);
   const currentSpaceId = useGraphStore((s) => s.currentSpaceId);
   const homeBackdrop = useGraphStore((s) => s.homeBackdrop);
+  const cloudArrangement = useGraphStore((s) => s.cloudArrangement);
   const motion = useGraphStore((s) => s.motion);
   const currentSpace = useGraphStore((s) => s.nodes.find((n) => n.id === s.currentSpaceId));
   const camera = useThree((s) => s.camera);
@@ -125,7 +128,9 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
   });
 
   /** Backdrop of the space shown (ROADMAP U.11): the home preference, or the space's own. 3D only. */
-  const home = layout === LayoutKind.CLOUD_3D && resolveBackdrop(currentSpace, homeBackdrop) === 'singularity';
+  const backdrop = layout === LayoutKind.CLOUD_3D ? resolveBackdrop(currentSpace, homeBackdrop) : 'none';
+  const home = backdrop === 'singularity';
+  const orbits = layout === LayoutKind.CLOUD_3D && cloudArrangement === 'orbits';
   // the layout's centre (the 3D cloud is a sphere around the origin), not the nodes' centroid:
   // in a space with a single node the centroid IS that node, and the singularity swallowed it
   const homeCentre = useMemo(() => new THREE.Vector3(0, 0, 0), []);
@@ -191,6 +196,11 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
       {home && nodes.length > 0 && (
         <BlackHole centre={homeCentre} scale={homeScale} animate={!reducedMotion && motion} bodyRef={holeBodyRef} />
       )}
+      {/* the sun takes the singularity's place: it shrinks the same way in front of the selected node */}
+      {backdrop === 'solar' && nodes.length > 0 && (
+        <SolarSystem centre={homeCentre} scale={homeScale} animate={!reducedMotion && motion} bodyRef={holeBodyRef} />
+      )}
+      {orbits && <OrbitGuides nodes={nodes} />}
       <CardMeshes nodes={nodes} envMap={envMap} meshes={meshes} handlers={input.handlers} />
       <CardActions ref={cardActionsRef} node={selectedIndex >= 0 ? nodes[selectedIndex] : null} />
       <EdgeLayer

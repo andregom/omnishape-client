@@ -2,10 +2,11 @@ import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useGraphStore } from '../store/graphStore';
 import { prefersReducedMotion } from '../reducedMotion';
+import { nextBackdrop } from '../../domain/model/Backdrop';
 
 /**
  * Settings menu, top-right of the scene (REQUISITOS-2026-12-12 #4).
- * "Move" and "Backdrop" are always exposed (Backdrop works: singularity <-> none). The rest
+ * "Move" and "Backdrop" are always exposed (Backdrop cycles: singularity -> solar system -> none). The rest
  * hides behind the gear: on open, the ICONS slide in from the side in a top-to-bottom wave,
  * and the NAMES follow right after (index.css .wave-icon / .wave-label). Reduced motion: no
  * animation, same result.
@@ -76,11 +77,12 @@ export const SettingsMenu = memo(function SettingsMenu() {
         </button>
         <button
           type="button"
-          aria-pressed={backdrop === 'singularity'}
+          aria-pressed={backdrop !== 'none'}
           aria-label={t('settings.backdrop')}
           title={`${t('settings.backdrop')}: ${t(`backdrop.${backdrop}`)}`}
-          onClick={() => setBackdrop(backdrop === 'singularity' ? 'none' : 'singularity')}
-          className={`${chip} ${backdrop === 'singularity' ? 'text-amber-300' : 'text-slate-400'}`}
+          // cycles singularity -> solar system -> none
+          onClick={() => setBackdrop(nextBackdrop(backdrop))}
+          className={`${chip} ${backdrop !== 'none' ? 'text-amber-300' : 'text-slate-400'}`}
         >
           <Icon d={BACKDROP_ICON} />
         </button>

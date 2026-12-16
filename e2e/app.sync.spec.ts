@@ -48,19 +48,23 @@ async function createNode(page: Page, title: string) {
   await page.getByRole('button', { name: 'Create' }).click();
 }
 
+/** The Sync button shows only while local changes wait to be sent, and leaves once they are pushed. */
+const syncButton = (page: Page) => page.getByRole('button', { name: /^(Sync|Syncing…)$/ });
+
 async function sync(page: Page) {
   const before = await seq(page).textContent();
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
   // push + pull of every default space on a busy machine can exceed the 5 s default
-  await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeEnabled({ timeout: 20_000 });
+  await expect(syncButton(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole('alert')).toHaveCount(0);
   return before;
 }
 
-test('signed out: empty graph, no demo seed, sync disabled', async ({ page }) => {
+test('signed out: empty graph, no demo seed, nothing to sync (no Sync button)', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('signed-out-notice')).toBeVisible();
   await expect(nodes(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Sync', exact: true })).toBeDisabled();
+  await expect(syncButton(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: '+ Node' })).toBeDisabled();
 });
 
@@ -88,8 +92,10 @@ test('two devices stay in sync through server-java', async ({ browser }) => {
   await expect(deviceA.getByTestId('signed-out-notice')).toBeHidden();
   await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES);
 
-  // A creates two nodes offline-first, then pushes
+  // A creates two nodes offline-first, then pushes: the Sync button shows while they wait
+  // (the default spaces, seeded after the first pull, wait too)
   await createNode(deviceA, 'A one');
+  await expect(deviceA.getByRole('button', { name: 'Sync', exact: true })).toBeVisible();
   await createNode(deviceA, 'A two');
   await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES + 2);
   await sync(deviceA);
@@ -104,21 +110,28 @@ test('two devices stay in sync through server-java', async ({ browser }) => {
   expect((await nodes(deviceB).allTextContents()).sort()).toEqual([...titlesA].sort());
   await expect(seq(deviceB)).toHaveText((await seq(deviceA).textContent()) ?? '');
 
-  // Round trip: B creates one, A pulls it
+  // Round trip: B creates one, A pulls it. A has nothing of its own to send, so it shows no Sync
+  // button: it gets B's change when it starts (the boot pulls) or from the 10-minute reminder
   await createNode(deviceB, 'From B');
   await sync(deviceB);
-  await sync(deviceA);
-  await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES + 3);
+  await expect(syncButton(deviceA)).toHaveCount(0);
+  await deviceA.reload();
+  await expect(deviceA.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 20_000 });
+  await expect(nodes(deviceA)).toHaveCount(ROOT_SPACES + 3, { timeout: 20_000 });
 
   // Logout returns to the signed-out state and clears the graph
   await deviceA.getByRole('button', { name: 'Sign out' }).click();
   await expect(deviceA.getByTestId('signed-out-notice')).toBeVisible();
   await expect(nodes(deviceA)).toHaveCount(0);
+  await expect(syncButton(deviceA)).toHaveCount(0); // nothing to send while signed out
 
   expect(legacyHeader, 'client must never send X-User-Id (contract 2.0.0)').toEqual([]);
 });
 
 test('dev: a reload keeps the session and the synced graph (ADR-003 D10)', async ({ page }) => {
+  // register + first Sync (now the whole outbox, every default space) + reload + pull: ~50 s on a
+  // busy machine, too close to the 60 s default
+  test.setTimeout(120_000);
   // Self-contained account. The E2E serves the client with `vite` (dev), so the session
   // store is DevSessionStore (sessionStorage) — production builds keep it in memory only.
   const user = `e2e-reload-${Date.now()}@omnishape.test`;

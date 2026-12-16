@@ -1,35 +1,18 @@
 import { useFrame } from '@react-three/fiber';
 import { Billboard } from '@react-three/drei';
-import { useMemo, useRef, type Ref } from 'react';
+import { useRef, type Ref } from 'react';
 import * as THREE from 'three';
-import { BACK_SPACE_LAYER } from '../spaceLens';
+import { StarField } from './StarField';
 
 /**
  * Home-screen singularity (ROADMAP U.11, spec visual-language): an event horizon (opaque, so
  * it hides what is behind it — law F1), a slowly turning accretion disk, a photon ring glow and
- * scattered stars. Cheap on the Iris Xe: 4 draw calls, no post-processing, nothing allocated
+ * scattered stars (StarField). Cheap on the Iris Xe: 4 draw calls, no post-processing, nothing allocated
  * per frame. Reusable for other spaces later.
  */
 const HORIZON = 0.8;
 const DISK_INNER = 1.12;
 const DISK_OUTER = 3.5;
-const STAR_COUNT = 700;
-
-/** Round, soft star sprite (points are square without one). Created once, client only. */
-const starSprite = (() => {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 32;
-  const ctx = canvas.getContext('2d')!;
-  const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.6)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 32, 32);
-  return new THREE.CanvasTexture(canvas);
-})();
-
 const diskVertex = /* glsl */ `
   varying vec2 vPos;
   void main() {
@@ -115,22 +98,6 @@ export function BlackHole({
   bodyRef?: Ref<THREE.Group>;
 }) {
   const disk = useRef<THREE.Mesh>(null!);
-  const stars = useMemo(() => {
-    // deterministic pseudo-random shell of stars (same sky on every visit)
-    const arr = new Float32Array(STAR_COUNT * 3);
-    let seed = 7;
-    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < STAR_COUNT; i++) {
-      const u = rand() * 2 - 1;
-      const phi = rand() * Math.PI * 2;
-      // far shell, beyond the orbiting camera: no star ever passes close to it
-      const r = 30 + rand() * 30;
-      const s = Math.sqrt(1 - u * u);
-      arr.set([Math.cos(phi) * s * r, u * r, Math.sin(phi) * s * r], i * 3);
-    }
-    return arr;
-  }, []);
-
   useFrame((_, delta) => {
     if (animate && disk.current) disk.current.rotation.z += delta * 0.12;
   });
@@ -185,21 +152,7 @@ export function BlackHole({
       </Billboard>
       </group>
       {/* back space: on the lens layer, so the cursor bends it (ui/spaceLens.ts) */}
-      <points renderOrder={0} onUpdate={(o) => o.layers.set(BACK_SPACE_LAYER)}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[stars, 3]} />
-        </bufferGeometry>
-        <pointsMaterial
-          size={0.22}
-          map={starSprite}
-          color="#d6e4ff"
-          transparent
-          opacity={0.9}
-          depthWrite={false}
-          fog={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </points>
+      <StarField />
     </group>
   );
 }
