@@ -445,5 +445,54 @@
     "details": "Details",
     "remove": "Delete",
     "disable": "Disable"
+  },
+  "carousel": {
+    "nav": "Panels of this node",
+    "previous": "Previous panel",
+    "next": "Next panel",
+    "show": "Show {{panel}}"
+  },
+  "page": {
+    "open": "Open page",
+    "openShort": "Page",
+    "label": "Node page",
+    "back": "Back to the space",
+    "edit": "Edit in the space",
+    "notFound": "This node does not exist (it may have been deleted).",
+    "empty": "Nothing written yet."
+  },
+  "ink": {
+    "area": "Drawing area, {{count}} strokes",
+    "tools": "Pen",
+    "colors": {
+      "light": "Light ink",
+      "blue": "Blue ink",
+      "amber": "Amber ink",
+      "pink": "Pink ink"
+    },
+    "thin": "Thin pen",
+    "thick": "Thick pen",
+    "undo": "Undo",
+    "clear": "Clear",
+    "preview": "Handwriting of {{title}}"
+  },
+  "panel": {
+    "saving": "Saving…",
+    "details": {
+      "title": "Information"
+    },
+    "handwriting": {
+      "title": "Handwritten notes",
+      "hint": "Pen, finger or mouse. Saved as you draw.",
+      "empty": "No handwritten notes yet."
+    },
+    "recordings": {
+      "title": "Recordings",
+      "soon": "Audio recordings attached to this node (coming soon)."
+    },
+    "agentChat": {
+      "title": "Agent chat",
+      "soon": "Chats with agents about this node (coming soon)."
+    }
   }
 }

@@ -445,5 +445,54 @@
     "details": "Detalhes",
     "remove": "Excluir",
     "disable": "Desabilitar"
+  },
+  "carousel": {
+    "nav": "Painéis deste nó",
+    "previous": "Painel anterior",
+    "next": "Próximo painel",
+    "show": "Mostrar {{panel}}"
+  },
+  "page": {
+    "open": "Abrir página",
+    "openShort": "Página",
+    "label": "Página do nó",
+    "back": "Voltar ao espaço",
+    "edit": "Editar no espaço",
+    "notFound": "Este nó não existe (talvez tenha sido excluído).",
+    "empty": "Nada escrito ainda."
+  },
+  "ink": {
+    "area": "Área de desenho, {{count}} traços",
+    "tools": "Caneta",
+    "colors": {
+      "light": "Tinta clara",
+      "blue": "Tinta azul",
+      "amber": "Tinta âmbar",
+      "pink": "Tinta rosa"
+    },
+    "thin": "Caneta fina",
+    "thick": "Caneta grossa",
+    "undo": "Desfazer",
+    "clear": "Limpar",
+    "preview": "Escrita à mão de {{title}}"
+  },
+  "panel": {
+    "saving": "Salvando…",
+    "details": {
+      "title": "Informações"
+    },
+    "handwriting": {
+      "title": "Notas à mão",
+      "hint": "Caneta, dedo ou mouse. Salvo enquanto você desenha.",
+      "empty": "Nenhuma nota à mão ainda."
+    },
+    "recordings": {
+      "title": "Gravações",
+      "soon": "Gravações de áudio ligadas a este nó (em breve)."
+    },
+    "agentChat": {
+      "title": "Chat com agentes",
+      "soon": "Conversas com agentes sobre este nó (em breve)."
+    }
   }
 }

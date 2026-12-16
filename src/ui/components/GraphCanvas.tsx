@@ -13,13 +13,13 @@ import { CameraRig } from '../scene/CameraRig';
 import { CardLabels } from '../scene/CardLabels';
 import { OrbitGuides } from '../scene/OrbitGuides';
 import { CardMeshes, CardMeshRefs, useCardPaint } from '../scene/CardMeshes';
-import { useRoomEnvironment } from '../scene/cardGlass';
+import { roomEnvironmentFor } from '../scene/cardGlass';
 import { cardScaleFor, chipHalf, follow, MOTION, SELECTION } from '../scene/cardStyle';
 import { glideCards, hoverCards, poseCards, recedeCards, selectedDepth, shrinkSingularity } from '../scene/frame/cardMotion';
 import { writeDrawOrder } from '../scene/frame/drawOrder';
 import { CardFrame, CloudView, PointerTilt } from '../scene/frame/frameState';
 import { placeLabels, steerHoverLight, trailPoint } from '../scene/frame/overlays';
-import { glideCloud, guardNear, makeNearGuard, steerOrbitCentre } from '../scene/frame/viewMotion';
+import { glideCloud, guardNear, lockCentreArrived, makeNearGuard, steerOrbitCentre } from '../scene/frame/viewMotion';
 import { GestureArbiter } from '../scene/gestureArbiter';
 import { SceneCursor } from '../scene/sceneCursor';
 import { useCardInput } from '../scene/useCardInput';
@@ -39,8 +39,9 @@ const _actionsAt = new THREE.Vector3();
  * The cards of the space being shown, in 3D. This component only COMPOSES; each concern lives
  * in its own module (ui/scene/):
  *  - cardStyle      every tuning number, named;
- *  - iconAtlas,     what a card looks like (icons as data, glass geometry and shaders);
- *    cardGlass
+ *  - iconAtlas,     what a card looks like (icons as data, glass geometry and shaders), and its
+ *    cardGlass,     materials: built once per renderer, so the shaders compile once at start-up
+ *    cardMaterials
  *  - frame/*        what happens every frame, as plain steps over one CardFrame (no allocation);
  *  - useSceneView   focus, the lock on the selected node, the camera policy;
  *  - useCardInput   hover, click, drag (the gesture arbiter decides, for mouse, pen and touch);
@@ -64,7 +65,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const controls = useThree((s) => s.controls) as SceneControls | null;
-  const envMap = useRoomEnvironment(gl);
+  const envMap = roomEnvironmentFor(gl);
   const reducedMotion = useMemo(prefersReducedMotion, []);
 
   // the state the frame loop works on: created once, mutated in place (ui/scene/frame/frameState)
@@ -163,6 +164,7 @@ function GraphScene({ nodes, scene }: { nodes: GraphNode[]; scene: SceneEdge[] }
     if (cloud && controls) {
       const lock = selectedIndex < count ? selectedIndex : -1;
       sceneView.release.current = steerOrbitCentre(controls, cloud, frame, lock, sceneView.release.current, kFocus);
+      if (sceneView.lockSettling.current && lockCentreArrived(controls, cloud, frame, lock)) sceneView.lockSettling.current = false;
     }
     view.update(state.camera, cloud);
 

@@ -9,6 +9,8 @@ import { ModeNotice } from './ui/components/ModeNotice';
 import { NodeA11yList } from './ui/components/NodeA11yList';
 import { IS_DEMO } from './ui/appMode';
 import { NodeDetailPanel } from './ui/components/NodeDetailPanel';
+import { NodePage } from './ui/components/NodePage';
+import { useNodeRoute } from './ui/route';
 import { SideNav } from './ui/components/SideNav';
 import { SpaceBreadcrumbs } from './ui/components/SpaceBreadcrumbs';
 import { SettingsMenu } from './ui/components/SettingsMenu';
@@ -23,6 +25,8 @@ import { useGraphStore } from './ui/store/graphStore';
 export default function App() {
   const loadWorkspace = useGraphStore((s) => s.loadWorkspace);
   const restoreSession = useAuthStore((s) => s.restoreSession);
+  // the node page route (#/node/<id>) and the store stay in step
+  useNodeRoute();
 
   useEffect(() => {
     void loadWorkspace();
@@ -57,6 +61,7 @@ export default function App() {
           <NodeA11yList />
           <ModeNotice />
           <NodeDetailPanel />
+          <NodePage />
         </main>
       </div>
     </div>

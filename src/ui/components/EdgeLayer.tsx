@@ -9,6 +9,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { DIRECTED, EdgeStyle, SceneEdge, trailOf } from '../../domain/model/EdgeView';
 import { GraphNode } from '../../domain/model/GraphNode';
 import { isolateFromScene } from '../overlayEvents';
+import { LABEL_FONT } from '../scene/labelFont';
 import { useGraphStore } from '../store/graphStore';
 
 /**
@@ -368,6 +369,7 @@ export const EdgeLayer = forwardRef<EdgeLayerHandle, Props>(function EdgeLayer(
           >
             <Billboard>
               <Text
+                font={LABEL_FONT}
                 position={[0, 0.03 + stack[k] * 0.2, 0]}
                 fontSize={0.16}
                 anchorY="bottom"

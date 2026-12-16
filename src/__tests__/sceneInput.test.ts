@@ -22,6 +22,18 @@ describe('camera policy: one place decides how the camera controls are', () => {
     expect(p).toMatchObject({ enabled: true, enablePan: false, minDistance: LOCK_MIN_DISTANCE, maxDistance: LOCK_MAX_DISTANCE });
   });
 
+  it('just selected: until the orbit centre reaches the card, the far limit stays free (no pull toward the card)', () => {
+    const settling = cameraPolicy({ orbit3d: true, cloudRadius: 5, selected: true, cardHeld: false, lockSettling: true });
+    expect(settling).toMatchObject({ enablePan: false, minDistance: LOCK_MIN_DISTANCE });
+    expect(settling.maxDistance).toBe(Math.max(orbitMaxDistance(5), orbitMinDistance(5) + 1));
+    // a tiny cloud never makes the settling limit tighter than the lock's own
+    expect(cameraPolicy({ orbit3d: false, cloudRadius: 0, selected: true, cardHeld: false, lockSettling: true }).maxDistance).toBeGreaterThanOrEqual(
+      LOCK_MAX_DISTANCE,
+    );
+    // arrived: the short lock range
+    expect(cameraPolicy({ orbit3d: true, cloudRadius: 5, selected: true, cardHeld: false, lockSettling: false }).maxDistance).toBe(LOCK_MAX_DISTANCE);
+  });
+
   it('locked: the orbit may move only a little around the view it had when the node was selected', () => {
     const p = cameraPolicy({
       orbit3d: true,

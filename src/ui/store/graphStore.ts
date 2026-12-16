@@ -197,6 +197,10 @@ interface GraphState {
   syncNow(): Promise<void>;
   /** Selects a node (opens its panel) and brings it in front of the camera. */
   selectNode(id: string | null): void;
+  /** The node's own page (route `#/node/<id>`, ui/route.ts); null = the space. */
+  pageNodeId: string | null;
+  openNodePage(id: string): void;
+  closeNodePage(): void;
   /** Shows a space's content (null = root). Going up focuses the space you came out of. */
   enterSpace(id: string | null): void;
   releaseDraggedNode(id: string, pos: Vec3): Promise<void>;
@@ -535,6 +539,13 @@ export const useGraphStore = create<GraphState>((set, get) => {
       if (typeof localStorage !== 'undefined') localStorage.setItem(BACKDROP_KEY, kind);
       set({ homeBackdrop: kind });
       void savePreferences();
+    },
+    pageNodeId: null,
+    openNodePage(id) {
+      if (get().pageNodeId !== id) set({ pageNodeId: id });
+    },
+    closeNodePage() {
+      if (get().pageNodeId !== null) set({ pageNodeId: null });
     },
     selectNode(id) {
       set((s) => ({

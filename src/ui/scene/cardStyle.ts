@@ -77,6 +77,26 @@ export const SELECTION = {
   singularityMargin: 2.5,
 } as const;
 
+/**
+ * While the options around the selected card are open, the rest of the scene behind them
+ * (other cards, names, lines, background) goes slightly out of focus: one CSS backdrop blur over
+ * the canvas, with soft clear holes over the selected card and its name (components/CardActions).
+ * Costs nothing while closed (the veil is hidden, not just transparent).
+ */
+export const FOCUS_VEIL = {
+  /** Blur radius of the scene behind the options (CSS px). */
+  blurPx: 2.5,
+  /** A faint darkening on top, so the options read against bright neighbours (0–1). */
+  dim: 0.1,
+  /** Clear hole over the card: its radius, in card half-sizes on screen (covers the glass walls). */
+  cardHole: 1.6,
+  /** The name's clear hole: half height in label font sizes; half width per character, in font sizes. */
+  nameHalfHeight: 1.1,
+  nameCharWidth: 0.34,
+  /** Fade in / out (ms); none with reduced motion. */
+  fadeMs: 320,
+} as const;
+
 /** Motion of the whole view. */
 export const MOTION = {
   /** Rate of the cloud (and the orbit centre) gliding to a focused node (1/s). */

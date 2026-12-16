@@ -12,6 +12,10 @@ import { CardFrame } from './frameState';
 const _camDir = new THREE.Vector3();
 const _lockAt = new THREE.Vector3();
 const _releaseAt = new THREE.Vector3();
+const _cardAt = new THREE.Vector3();
+
+/** How near (world units) the orbit centre must be to the locked card to count as arrived. */
+const LOCK_ARRIVED = 0.05;
 
 /** The cloud glides toward the focus transform. */
 export function glideCloud(cloud: THREE.Object3D, goal: FocusTransform, k: number): void {
@@ -71,4 +75,10 @@ export function steerOrbitCentre(
   if (!release) return null;
   controls.target.lerp(cloud.localToWorld(_releaseAt.copy(release)), k);
   return controls.target.distanceToSquared(_releaseAt) < 1e-4 ? null : release;
+}
+
+/** Whether the orbit centre has reached the locked card (`lockIndex`) this frame. */
+export function lockCentreArrived(controls: { target: THREE.Vector3 }, cloud: THREE.Object3D, frame: CardFrame, lockIndex: number): boolean {
+  if (lockIndex < 0) return true;
+  return controls.target.distanceTo(cloud.localToWorld(frame.positionOf(lockIndex, _cardAt))) < LOCK_ARRIVED;
 }
